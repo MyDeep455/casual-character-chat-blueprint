@@ -3221,7 +3221,7 @@ function createAvatarWithEffect(imageUrl, size, altText = '') {
                 
                 if (externalCardJson) {
                         if (await showCustomConfirm("Character Card PNG detected. Do you want to import this single character?")) {
-            const { dataURL } = await imageFileToWebp(file, 0.80); 
+            const { dataURL } = await imageFileToWebp(file, IMAGE_QUALITY); 
             const newCharacter = convertExternalCardToCCC(externalCardJson, dataURL); 
             if (characters[newCharacter.id]) {
                                 showCustomAlert("A character with a similar generated ID already exists. Import aborted to prevent overwrite.");
@@ -4713,15 +4713,22 @@ function fileToDataURL(file) {
 
 
 
+// Quality for every picture the app stores (0–1). Was 0.80 to save space,
+// but that left visible artifacts; 0.95 keeps pictures clean at a moderate
+// size cost. Only affects pictures saved from now on.
+const IMAGE_QUALITY = 0.95;
+
+
+
 // Encodes a canvas as webp, falling back to jpeg where webp isn't available.
-async function canvasToWebp(canvas, quality = 0.80) {
+async function canvasToWebp(canvas, quality = IMAGE_QUALITY) {
   let blob = await new Promise((resolve) =>
     canvas.toBlob(resolve, 'image/webp', quality)
   );
 
   if (!blob) {
     blob = await new Promise((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Conversion failed'))), 'image/jpeg', 0.80)
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Conversion failed'))), 'image/jpeg', IMAGE_QUALITY)
     );
   }
 
@@ -4736,7 +4743,7 @@ async function canvasToWebp(canvas, quality = 0.80) {
 
 // `maxSide` caps the longest edge of the result, shrinking oversized pictures
 // before they are encoded. 0 (the default) stores them at their own size.
-async function imageFileToWebp(file, quality = 0.80, maxSide = 0) {
+async function imageFileToWebp(file, quality = IMAGE_QUALITY, maxSide = 0) {
   const originalDataURL = await fileToDataURL(file);
 
   let source;
@@ -10428,7 +10435,7 @@ const openImageAdjuster = (() => {
 
         try {
             if (st.edgeFill && frameHasGaps()) {
-                finish(await canvasToWebp(renderFilledCanvas(), 0.80));
+                finish(await canvasToWebp(renderFilledCanvas(), IMAGE_QUALITY));
                 return;
             }
 
@@ -10446,7 +10453,7 @@ const openImageAdjuster = (() => {
             }
             ctx.drawImage(sourceImg, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
-            const result = await canvasToWebp(canvas, 0.80);
+            const result = await canvasToWebp(canvas, IMAGE_QUALITY);
             finish(result);
         } catch (error) {
             console.error('Error cropping image:', error);
@@ -10662,7 +10669,7 @@ imageUploader.addEventListener('change', async (event) => {
         const originalDataURL = await fileToDataURL(file);
         const adjusted = adjustOptions
             ? await openImageAdjuster(originalDataURL, adjustOptions)
-            : await imageFileToWebp(file, 0.80);
+            : await imageFileToWebp(file, IMAGE_QUALITY);
         if (!adjusted) return;   // cancelled — leave the current image alone
 
         applyAdjustedCardImage(targetId, adjusted);
@@ -10808,7 +10815,7 @@ if (galleryAddBtn && galleryUploader) {
         try {
             for (const file of files) {
                 try {
-                    const { dataURL } = await imageFileToWebp(file, 0.80, GALLERY_MAX_SIDE);
+                    const { dataURL } = await imageFileToWebp(file, IMAGE_QUALITY, GALLERY_MAX_SIDE);
                     if (session !== editorGallerySession) return;   // the editor moved on
                     editorGallery.push(dataURL);
                     renderEditorGallery();
@@ -13999,7 +14006,7 @@ personaEditorAvatarImg.onerror = () => {
                 ? generation.img
                 : `data:image/webp;base64,${generation.img}`;
             const sourceBlob = await (await fetch(source, { signal })).blob();
-            const { dataURL } = await imageFileToWebp(sourceBlob, 0.80, 1024);
+            const { dataURL } = await imageFileToWebp(sourceBlob, IMAGE_QUALITY, 1024);
             return {
                 provider: 'horde',
                 dataUrl: dataURL,
@@ -14104,7 +14111,7 @@ personaEditorAvatarImg.onerror = () => {
 
         const mediaType = json?.data?.[0]?.media_type || 'image/png';
         const sourceBlob = await (await fetch(`data:${mediaType};base64,${b64}`)).blob();
-        const { dataURL } = await imageFileToWebp(sourceBlob, 0.80, 1024);
+        const { dataURL } = await imageFileToWebp(sourceBlob, IMAGE_QUALITY, 1024);
         return {
             provider: 'openrouter',
             dataUrl: dataURL,
