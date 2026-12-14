@@ -519,7 +519,28 @@ function isOpenRouterChatCompletionsUrl(value) {
     }
 }
 
+// Local servers know no effort levels, only thinking on or off. llama.cpp's
+// llama-server (and vLLM, SGLang) take it per request through the chat
+// template; Ollama's native /api/chat takes "think". Auto sends nothing, so
+// the server's own default applies. Ollama gets only "think: false": "true"
+// is an error there for a model that cannot think.
+function getLocalReasoningRequestConfig(targetApiUrl, reasoningEffort) {
+    const effort = typeof reasoningEffort === 'string' ? reasoningEffort.toLowerCase() : 'auto';
+    if (!OPENROUTER_REASONING_EFFORTS.has(effort)) return {};
+
+    const thinking = effort !== 'none' && effort !== 'minimal';
+    let pathname = '';
+    try {
+        pathname = new URL(targetApiUrl).pathname.replace(/\/+$/, '');
+    } catch (_) {}
+    if (/\/api\/(chat|generate)$/.test(pathname)) {
+        return thinking ? {} : { think: false };
+    }
+    return { chat_template_kwargs: { enable_thinking: thinking } };
+}
+
 function getReasoningRequestConfig(targetApiUrl, reasoningEffort = 'auto', model = '') {
+    if (isLocalProviderUrl(targetApiUrl)) return getLocalReasoningRequestConfig(targetApiUrl, reasoningEffort);
     if (!isOpenRouterChatCompletionsUrl(targetApiUrl)) return {};
 
     let normalizedEffort = typeof reasoningEffort === 'string'
