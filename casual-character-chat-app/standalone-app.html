@@ -20998,7 +20998,7 @@ function getReplyLengthInstruction(value) {
     if (!target) return '';
 
     return `--- TARGET REPLY LENGTH ---
-Aim for ${target.words} in this reply. The amount of words is an approximate target and a few words more or less are acceptable if needed. Keep all content useful: do not pad, repeat, mention the target, or summarize these instructions.
+Aim for ${target.words} in this reply. The amount of words is an approximate target and a few words more or less are acceptable if needed. This target applies to this reply alone: ignore how long earlier replies in the conversation were and do not copy their length, even if they were much shorter or longer. Keep all content useful: do not pad, repeat, mention the target, or summarize these instructions.
 
 `;
 }
