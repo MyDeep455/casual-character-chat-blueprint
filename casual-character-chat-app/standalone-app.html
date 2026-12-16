@@ -27018,6 +27018,11 @@ const response = await providerFetch(fetchUrl, {
     clearStreamTimers();
     aiMessageObject.isStreaming = false;
     aiMessageObject.streamingVariant = null;
+    // The chat may have been redrawn while the reply was awaited (a slow local
+    // model can take minutes before its first word), so the bubble on screen
+    // is not always the one made above. Work on the one that is there now.
+    const liveMainContentEl = chatWindow.querySelector(`[data-message-id="${CSS.escape(newMessageId)}"] .main-content`);
+    if (liveMainContentEl) mainContentEl = liveMainContentEl;
     setBubbleLoading(mainContentEl, false);
 
     const variant0 = aiMessageObject?.variations ? aiMessageObject.variations[0] : null;
@@ -27030,6 +27035,7 @@ const response = await providerFetch(fetchUrl, {
         // Aborted before any content arrived — remove the empty bubble entirely
         chat.history = chat.history.filter(m => m.id !== newMessageId);
         if (messageWrapper && messageWrapper.parentNode) messageWrapper.remove();
+        removeMessageElements(newMessageId);
     } else if (!hasAnyReplyContent) {
         const errorMsg = `AI Model did not respond to the request. Please try the following steps:
 
@@ -28265,6 +28271,15 @@ if (!finalThink) {
 }
 
 
+
+// Takes a message off the screen, wherever the chat has drawn it.
+function removeMessageElements(messageId) {
+    chatWindow.querySelectorAll(`.message[data-message-id="${CSS.escape(messageId)}"]`).forEach(el => {
+        const wrapper = el.parentElement?.classList.contains('ai-message-container')
+            || el.parentElement?.classList.contains('user-message-container') ? el.parentElement : el;
+        wrapper.remove();
+    });
+}
 
 function updateSingleMessageView(messageId) {
     const chat = characters[currentCharacterId]?.chats?.[currentChatId];
@@ -36908,7 +36923,9 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
             if (!chat) return;
             const messageIndex = chat.history.findIndex(m => m.id === messageId);
             // Not found must not become splice(-1), which deletes the last message.
-            if (messageIndex === -1) return;
+            // A bubble left on screen without a message behind it (a stopped
+            // reply that was redrawn) is still taken away.
+            if (messageIndex === -1) { removeMessageElements(messageId); return; }
             const currentScroll = chatWindow.scrollTop;
             lastDeletedSnapshot = { charId: currentCharacterId, chatId: currentChatId, fromIndex: messageIndex, messages: chat.history.splice(messageIndex) };
             await saveSingleCharacterToDB(characters[currentCharacterId]);
