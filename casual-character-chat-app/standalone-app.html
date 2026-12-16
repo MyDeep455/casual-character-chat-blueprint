@@ -30867,9 +30867,20 @@ const openImageAdjuster = (() => {
         return canvas;
     }
 
+    // Along any axis where the picture is smaller than the frame, it is
+    // centred on save, so the filled edge bands on both sides come out
+    // equally wide. Axes where the picture still covers the frame keep the
+    // user's framing.
+    function centerSmallAxes() {
+        const tol = 0.5;
+        if (st.layoutW * st.z < st.frameW - tol) st.ox = 0;
+        if (st.layoutH * st.z < st.frameH - tol) st.oy = 0;
+    }
+
     async function applyCrop() {
         if (!st || !sourceImg) return;
         applyBtn.disabled = true;
+        centerSmallAxes();
 
         try {
             if (st.edgeFill && frameHasGaps()) {
