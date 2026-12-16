@@ -9939,6 +9939,9 @@ const openImageAdjuster = (() => {
     let wheelShown = null;           // the zoom that gesture last displayed
     let wheelAt = 0;
     let snapFlashTimer = null;
+    const DBLCLICK_SLOP_PX = 4;      // more travel than this makes a press a drag
+    let pressTravel = 0;             // distance the current press has dragged
+    let pressWasDrag = [true, true]; // the last two finished presses
 
     // Marks on the zoom bar for the snap points that lie inside its range.
     const zoomTicks = [0, 1].map(() => {
@@ -10247,8 +10250,17 @@ const openImageAdjuster = (() => {
     stage.addEventListener('pointerdown', (e) => {
         if (!st) return;
         e.preventDefault();
+        // A primary pointer means no other pointer of its kind is down, so
+        // anything still tracked lost its release (lifted outside the window,
+        // capture refused). Left in place it would turn this press into a
+        // pinch against a stale point and make the zoom jump.
+        if (e.isPrimary && pointers.size) {
+            pointers.clear();
+            pinchStart = null;
+        }
         try { stage.setPointerCapture(e.pointerId); } catch (_) {}
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        pressTravel = 0;
 
         if (pointers.size === 2) {
             beginPinch();
@@ -10264,8 +10276,10 @@ const openImageAdjuster = (() => {
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (pointers.size >= 2) {
+            pressTravel = Infinity;   // a pinch is never a tap
             updatePinch();
         } else if (dragLast) {
+            pressTravel += Math.hypot(e.clientX - dragLast.x, e.clientY - dragLast.y);
             st.ox += e.clientX - dragLast.x;
             st.oy += e.clientY - dragLast.y;
             dragLast = { x: e.clientX, y: e.clientY };
@@ -10276,6 +10290,10 @@ const openImageAdjuster = (() => {
     function releasePointer(e) {
         if (!pointers.has(e.pointerId)) return;
         pointers.delete(e.pointerId);
+        if (pointers.size === 0) {
+            // Remember whether the last two presses were drags; dblclick checks it.
+            pressWasDrag = [pressWasDrag[1], pressTravel > DBLCLICK_SLOP_PX || e.type !== 'pointerup'];
+        }
         try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
 
         if (pointers.size < 2) pinchStart = null;
@@ -10291,6 +10309,8 @@ const openImageAdjuster = (() => {
 
     stage.addEventListener('pointerup', releasePointer);
     stage.addEventListener('pointercancel', releasePointer);
+    // Capture can end without a pointerup (window lost focus, element hidden).
+    stage.addEventListener('lostpointercapture', releasePointer);
 
     stage.addEventListener('wheel', (e) => {
         if (!st) return;
@@ -10309,6 +10329,9 @@ const openImageAdjuster = (() => {
 
     stage.addEventListener('dblclick', () => {
         if (!st) return;
+        // Two quick drags also count as a double-click to the browser; only
+        // two real taps in place should toggle the zoom.
+        if (pressWasDrag[0] || pressWasDrag[1]) return;
         // Toggle between "whole picture visible" and "fills the frame".
         const whole = st.edgeFill ? st.zFit : st.zMin;
         setZoom(st.z > whole + 1e-4 ? whole : 1);
