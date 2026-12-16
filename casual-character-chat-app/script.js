@@ -4816,7 +4816,9 @@ function paintBlurredCover(ctx, img, w, h, darken = 0.18) {
     const nh = img.naturalHeight || img.height;
     if (!nw || !nh || !w || !h) return;
 
-    const k = 36 / Math.max(w, h);
+    // Size of the shrunk copy: larger = lighter blur (was 36).
+    const tiny = 64;
+    const k = tiny / Math.max(w, h);
     let cw = Math.max(1, Math.round(w * k));
     let ch = Math.max(1, Math.round(h * k));
     let step = document.createElement('canvas');
@@ -4849,7 +4851,7 @@ function paintBlurredCover(ctx, img, w, h, darken = 0.18) {
     // Where the canvas can blur (not Safari) one pass of about a tiny pixel's
     // width irons them out; the copy is drawn with a bleed so the blur has
     // picture to pull in at the edges instead of fading them to transparent.
-    const cell = Math.max(w, h) / 36;
+    const cell = Math.max(w, h) / tiny;
     let pad = 0;
     if ('filter' in ctx) {
         ctx.filter = `blur(${Math.max(1, cell * 0.6).toFixed(1)}px)`;
