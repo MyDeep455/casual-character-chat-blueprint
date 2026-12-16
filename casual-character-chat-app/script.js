@@ -4816,8 +4816,8 @@ function paintBlurredCover(ctx, img, w, h, darken = 0.18) {
     const nh = img.naturalHeight || img.height;
     if (!nw || !nh || !w || !h) return;
 
-    // Size of the shrunk copy: larger = lighter blur (was 36).
-    const tiny = 64;
+    // Size of the shrunk copy: larger = lighter blur (was 36, then 64).
+    const tiny = 128;
     const k = tiny / Math.max(w, h);
     let cw = Math.max(1, Math.round(w * k));
     let ch = Math.max(1, Math.round(h * k));
