@@ -732,9 +732,119 @@ function onDevicePromptTemplate() {
 // The chat code reads every reply as an OpenAI-style SSE stream. For an
 // on-device model this answers the same request with a stream made locally, so
 // streaming, Stop, Regenerate and Continue all work unchanged.
-function providerFetch(url, init, modelId, onStatus = null) {
-    if (isOnDeviceModelId(modelId)) return OnDeviceAI.fetch(modelId, init, onStatus);
-    return fetch(url, init);
+//
+// Pictures go out as OpenAI-style image parts, but only to a local server
+// (llama.cpp with a vision projector, LM Studio and the like): every other
+// route gets the plain text, exactly as before pictures existed. A server that
+// cannot see pictures refuses them, and the turn is then sent once more as text.
+async function providerFetch(url, init, modelId, onStatus = null) {
+    const prepared = await prepareRequestImages(url, init, modelId);
+    if (isOnDeviceModelId(modelId)) return OnDeviceAI.fetch(modelId, prepared.init, onStatus);
+    const response = await fetch(url, prepared.init);
+    if (!prepared.textOnlyInit || response.ok || response.status === 429) return response;
+    const refusal = await response.text().catch(() => '');
+    console.warn('The local model refused the picture(s); sending the text only.', refusal);
+    showChatToast('🖼️ This model cannot see pictures. The message was sent as text only.');
+    return fetch(url, prepared.textOnlyInit);
+}
+
+// --- Pictures in messages -----------------------------------------------------
+// A picture attached in the message box is kept on the user's message as
+// `images` (data URLs), apart from its text, so the text reads the same
+// everywhere it is used. Links to pictures typed into the text count too.
+const CHAT_IMAGE_MAX_SIDE = 1280;   // longest edge of an attached picture as stored
+const CHAT_IMAGE_LIMIT = 4;         // pictures one message can carry
+const MODEL_IMAGE_MAX_SIDE = 1024;  // longest edge of a picture as a model is sent it
+const MODEL_IMAGE_LIMIT = 4;        // older pictures in a request go as a text note
+const IMAGE_ATTACHED_NOTE = '[image attached]';
+const IMAGE_LINK_REGEX = /https?:\/\/[^\s<>"'()\[\]]+?\.(?:jpe?g|png|gif|webp|avif)(?:[?#][^\s<>"'()\[\]]*)?(?=$|[\s<>"'()\[\]])/gi;
+
+// A user turn's content: the text alone, or the pictures followed by the text.
+function withMessageImages(text, images) {
+    const plain = String(text ?? '');
+    const urls = [...new Set([
+        ...(Array.isArray(images) ? images : []),
+        ...(plain.match(IMAGE_LINK_REGEX) || [])
+    ])].filter(url => typeof url === 'string' && url);
+    if (!urls.length) return plain;
+    return [
+        ...urls.map(url => ({ type: 'image_url', image_url: { url } })),
+        { type: 'text', text: plain }
+    ];
+}
+
+// Back to plain text. A linked picture is still named by its link in the text;
+// an attached one leaves a short note.
+function flattenImageContent(content) {
+    if (!Array.isArray(content)) return content;
+    const text = content.filter(part => part?.type === 'text').map(part => part.text || '').join('\n');
+    const notes = content.filter(part => part?.type === 'image_url' && /^data:/i.test(part.image_url?.url || '')).map(() => IMAGE_ATTACHED_NOTE);
+    return [...notes, text].filter(Boolean).join('\n') || IMAGE_ATTACHED_NOTE;
+}
+
+// llama.cpp reads JPEG and PNG but no WebP, and a link it may not be able to
+// fetch. So every picture goes inline as a JPEG of at most MODEL_IMAGE_MAX_SIDE.
+// Results are kept: the same bytes each turn let the server reuse its cache.
+const modelImageCache = new Map();
+async function modelImageUrl(url, signal) {
+    if (modelImageCache.has(url)) return modelImageCache.get(url);
+    let result = url;
+    try {
+        const blob = await (await fetch(url, signal ? { signal } : undefined)).blob();
+        const bitmap = await createImageBitmap(blob);
+        try {
+            const scale = Math.min(1, MODEL_IMAGE_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            const ctx = canvas.getContext('2d');
+            // JPEG has no transparency; white reads as "no background".
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            result = canvas.toDataURL('image/jpeg', 0.9);
+        } finally {
+            bitmap.close?.();
+        }
+    } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+        // A link the browser may not read (CORS) goes as it is; the server may reach it.
+    }
+    if (modelImageCache.size >= 40) modelImageCache.delete(modelImageCache.keys().next().value);
+    modelImageCache.set(url, result);
+    return result;
+}
+
+// Returns the request to send, plus a text-only copy when it carries pictures.
+async function prepareRequestImages(url, init, modelId) {
+    if (!init || typeof init.body !== 'string' || !init.body.includes('"image_url"')) return { init };
+    let body;
+    try { body = JSON.parse(init.body); } catch (_) { return { init }; }
+    if (!Array.isArray(body.messages)) return { init };
+    const withBody = b => ({ ...init, body: JSON.stringify(b) });
+    const textOnly = { ...body, messages: body.messages.map(m => ({ ...m, content: flattenImageContent(m.content) })) };
+    if (isOnDeviceModelId(modelId) || !isLocalProviderUrl(url)) return { init: withBody(textOnly) };
+
+    // Only the latest pictures go as pictures; older ones become a note.
+    const parts = [];
+    body.messages.forEach(m => {
+        if (Array.isArray(m.content)) m.content.forEach(part => { if (part?.type === 'image_url') parts.push(part); });
+    });
+    const dropped = new Set(parts.slice(0, Math.max(0, parts.length - MODEL_IMAGE_LIMIT)));
+    const messages = [];
+    for (const m of body.messages) {
+        if (!Array.isArray(m.content)) { messages.push(m); continue; }
+        const kept = [];
+        for (const part of m.content) {
+            if (dropped.has(part)) continue;
+            kept.push(part.type === 'image_url'
+                ? { type: 'image_url', image_url: { url: await modelImageUrl(part.image_url?.url || '', init.signal) } }
+                : part);
+        }
+        messages.push({ ...m, content: kept.some(part => part.type === 'image_url') ? kept : flattenImageContent(m.content) });
+    }
+    return { init: withBody({ ...body, messages }), textOnlyInit: withBody(textOnly) };
 }
 
 const OnDeviceAI = (() => {
@@ -5287,6 +5397,25 @@ function formatSubString(text) {
     return imagesHtml + safeRemainingText;
 }
 
+// Pictures the user attached to a message, shown above its text. Built with
+// the DOM API, so a stored data URL is never parsed as markup.
+function buildMessageAttachments(images) {
+    const holder = document.createElement('div');
+    holder.className = 'message-attachments';
+    for (const src of images) {
+        if (typeof src !== 'string' || !/^data:image\//i.test(src)) continue;
+        const frame = document.createElement('div');
+        frame.className = 'message-image-container';
+        const img = document.createElement('img');
+        img.alt = 'Attached image';
+        img.loading = 'lazy';
+        img.src = src;
+        frame.appendChild(img);
+        holder.appendChild(frame);
+    }
+    return holder;
+}
+
 // Generated pictures hang off the variation they illustrate, so switching
 // variants swaps the images along with the text. Nodes are built with the DOM
 // API and `src` is assigned as a property, never interpolated into markup.
@@ -5704,6 +5833,10 @@ messageWrapper.appendChild(avatarContainer);
         mainContent.innerHTML = formatSubString(mainText);
     }
     messageElement.appendChild(mainContent);
+    // Kept outside .main-content, so editing the text never touches them.
+    if (message.sender === 'user' && Array.isArray(message.images) && message.images.length) {
+        messageElement.insertBefore(buildMessageAttachments(message.images), mainContent);
+    }
 
     if (message.sender === 'ai') {
         const activeVariantForImages = message.variations?.[message.activeVariant];
@@ -6038,6 +6171,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
     // arrive mid-stream and reopen the bar over the reply being written.
     cancelReplyOptions();
     const userMessageRaw = autoTurn ? '' : (diceMessage ?? messageInput.value.trim());
+    const attachedImages = (autoTurn || diceOnly) ? [] : takeChatAttachments();
     if (!autoTurn && !diceOnly) {
         messageInput.value = '';
         clearChatDraft();
@@ -6066,12 +6200,18 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
 
     let messageForAPI;
     let historyForAPI;
+    let imagesForAPI = null;
     let lastMessageInChat = chat.history && chat.history.length > 0 ? chat.history[chat.history.length - 1] : null;
 
-    if (finalUserMessage) {
+    if (finalUserMessage || attachedImages.length) {
         if (!rolledDice) playSound('send');
-        await addNewMessage(finalUserMessage, 'user', type, true, rolledDice ? { dice: true } : null);
+        const messageExtra = {
+            ...(rolledDice ? { dice: true } : {}),
+            ...(attachedImages.length ? { images: attachedImages } : {})
+        };
+        await addNewMessage(finalUserMessage, 'user', type, true, Object.keys(messageExtra).length ? messageExtra : null);
         messageForAPI = finalUserMessage;
+        imagesForAPI = attachedImages;
         const isMultiChar = chat.participants && chat.participants.length > 1;
         historyForAPI = historyForPrompt(chat.history.slice(0, -1)).map(msg => {
     const activePersona = chat.activePersonaId ? personas[chat.activePersonaId] : null;
@@ -6084,7 +6224,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
     } else {
         const userName = activePersona?.chatName || activePersona?.name || 'User';
         let processedText = applyUserPlaceholder(msg.main, activePersona);
-        return { sender: 'user', main: isMultiChar ? `${userName}: ${processedText}` : processedText };
+        return { sender: 'user', main: isMultiChar ? `${userName}: ${processedText}` : processedText, images: msg.images };
     }
 });
     } else {
@@ -6099,6 +6239,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
         const lastMainText = lastMessage.main || (lastVariant ? lastVariant.main : '');
         const trimmedLastMain = (lastMainText || '').trim();
         messageForAPI = trimmedLastMain || "Continue the scene plausibly based on the latest turn.";
+        if (lastMessage.sender === 'user') imagesForAPI = lastMessage.images;
         if (autoTurn && lastMessage.sender === 'ai') {
             // Someone else usually spoke last, so the line is handed over with
             // its speaker's name and the turn is passed on explicitly.
@@ -6124,7 +6265,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
             }
             const userName = historyPersona?.chatName || historyPersona?.name || 'User';
             const text = applyUserPlaceholder(msg.main, historyPersona);
-            return { sender: 'user', main: isMultiChar ? `${userName}: ${text}` : text };
+            return { sender: 'user', main: isMultiChar ? `${userName}: ${text}` : text, images: msg.images };
         });
     }
 }
@@ -6323,8 +6464,8 @@ const lastUserContent = reminderContent
     : finalMessageForAPI;
 const messages = [
     { role: 'system', content: characterForAPI.description },
-    ...historyForAPI.map(h => ({ role: h.sender === 'ai' ? 'assistant' : 'user', content: h.main })),
-    { role: 'user', content: lastUserContent },
+    ...historyForAPI.map(h => ({ role: h.sender === 'ai' ? 'assistant' : 'user', content: h.sender === 'ai' ? h.main : withMessageImages(h.main, h.images) })),
+    { role: 'user', content: withMessageImages(lastUserContent, imagesForAPI) },
 ];
 const fetchUrl = targetApiUrlToSend;
 const fetchBody = JSON.stringify({
@@ -6756,11 +6897,13 @@ if (messageElement) {
     const precedingMessage = promptHistory[promptHistory.length - 1] || null;
     let userMessageForAPI;
     let historyForAPIcall;
+    let userImagesForAPI = null;
     if (!precedingMessage) {
         userMessageForAPI = getOpeningPrompt(chat);
         historyForAPIcall = [];
     } else if (precedingMessage.sender === 'user') {
         userMessageForAPI = precedingMessage.main;
+        userImagesForAPI = precedingMessage.images;
         historyForAPIcall = promptHistory.slice(0, -1);
     } else {
         const previousText = (precedingMessage.variations?.[precedingMessage.activeVariant]?.main || '').trim();
@@ -6784,7 +6927,7 @@ if (messageElement) {
     } else {
         const userName = activePersona?.chatName || activePersona?.name || 'User';
         let processedText = applyUserPlaceholder(msg.main, activePersona);
-        return { sender: 'user', main: isMultiChar ? `${userName}: ${processedText}` : processedText };
+        return { sender: 'user', main: isMultiChar ? `${userName}: ${processedText}` : processedText, images: msg.images };
     }
 });
 
@@ -6942,8 +7085,8 @@ const lastUserContent = reminderContent
     : messageForAPIRegen;
 const messages = [
     { role: 'system', content: characterForAPI.description },
-    ...mappedHistoryForAPI.map(h => ({ role: h.sender === 'ai' ? 'assistant' : 'user', content: h.main })),
-    { role: 'user', content: lastUserContent },
+    ...mappedHistoryForAPI.map(h => ({ role: h.sender === 'ai' ? 'assistant' : 'user', content: h.sender === 'ai' ? h.main : withMessageImages(h.main, h.images) })),
+    { role: 'user', content: withMessageImages(lastUserContent, userImagesForAPI) },
 ];
 const fetchUrl = targetApiUrlToSend;
 const fetchBody = JSON.stringify({
@@ -7413,7 +7556,7 @@ let characterNarratorReminder = applyUserPlaceholder((speakerCharacter.narratorR
     } else {
         const userName = activePersona?.chatName || activePersona?.name || 'User';
         let processedText = applyUserPlaceholder(msg.main, activePersona);
-        return { sender: 'user', main: isMultiChar ? `${userName}: ${processedText}` : processedText };
+        return { sender: 'user', main: isMultiChar ? `${userName}: ${processedText}` : processedText, images: msg.images };
     }
 });
     // Scanned for keyword-triggered lore: the reply being continued and the
@@ -7548,7 +7691,7 @@ const lastUserContent = reminderContent
     : messageForAPI;
 const messages = [
     { role: 'system', content: characterForAPI.description },
-    ...historyForAPIcall.map(h => ({ role: h.sender === 'ai' ? 'assistant' : 'user', content: h.main })),
+    ...historyForAPIcall.map(h => ({ role: h.sender === 'ai' ? 'assistant' : 'user', content: h.sender === 'ai' ? h.main : withMessageImages(h.main, h.images) })),
     { role: 'user', content: lastUserContent },
 ];
 const fetchUrl = targetApiUrlToSend;
@@ -10752,6 +10895,91 @@ imageUploader.addEventListener('change', async (event) => {
         console.error("Error converting file to Data URL:", error);
         showErrorAlert("There was an error processing the image file.");
     }
+});
+
+
+
+// =============================================================
+// PICTURES IN THE MESSAGE BOX
+// -------------------------------------------------------------
+// The 🖼 button beside voice input (or pasting a picture into the box)
+// queues pictures under the message being written. They are shrunk and
+// webp-encoded like gallery pictures, shown as thumbnails above the box,
+// and go out with the next message as its `images`.
+// =============================================================
+const chatImageBtn = document.getElementById('chat-image-btn');
+const chatImageInput = document.getElementById('chat-image-input');
+const chatAttachmentsEl = document.getElementById('chat-attachments');
+let chatAttachments = [];
+
+function renderChatAttachments() {
+    if (!chatAttachmentsEl) return;
+    chatAttachmentsEl.replaceChildren();
+    chatAttachments.forEach((src, index) => {
+        const thumb = document.createElement('div');
+        thumb.className = 'chat-attachment-thumb';
+        const img = document.createElement('img');
+        img.alt = 'Attached image';
+        img.src = src;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'chat-attachment-remove';
+        remove.title = 'Remove image';
+        remove.setAttribute('aria-label', 'Remove image');
+        remove.textContent = '×';
+        remove.addEventListener('click', () => {
+            chatAttachments.splice(index, 1);
+            renderChatAttachments();
+        });
+        thumb.append(img, remove);
+        chatAttachmentsEl.appendChild(thumb);
+    });
+    chatAttachmentsEl.classList.toggle('hidden', chatAttachments.length === 0);
+    chatImageBtn?.classList.toggle('has-attachments', chatAttachments.length > 0);
+}
+
+// Hands the queued pictures to the message being sent and empties the queue.
+function takeChatAttachments() {
+    const taken = chatAttachments;
+    chatAttachments = [];
+    renderChatAttachments();
+    return taken;
+}
+
+function clearChatAttachments() {
+    if (chatAttachments.length) takeChatAttachments();
+}
+
+async function addChatAttachmentFiles(files) {
+    const pictures = [...(files || [])].filter(file => file && /^image\//i.test(file.type));
+    for (const file of pictures) {
+        if (chatAttachments.length >= CHAT_IMAGE_LIMIT) {
+            showChatToast(`🖼️ A message can carry up to ${CHAT_IMAGE_LIMIT} images.`);
+            break;
+        }
+        try {
+            const { dataURL } = await imageFileToWebp(file, 0.9, CHAT_IMAGE_MAX_SIDE);
+            chatAttachments.push(dataURL);
+            renderChatAttachments();
+        } catch (error) {
+            console.error('Could not read the attached image:', error);
+            showChatToast('🖼️ That image could not be read.');
+        }
+    }
+    messageInput.focus();
+}
+
+chatImageBtn?.addEventListener('click', () => chatImageInput?.click());
+chatImageInput?.addEventListener('change', () => {
+    const files = [...chatImageInput.files];
+    chatImageInput.value = '';
+    addChatAttachmentFiles(files);
+});
+messageInput.addEventListener('paste', (event) => {
+    const files = [...(event.clipboardData?.files || [])].filter(file => /^image\//i.test(file.type));
+    if (!files.length) return;
+    event.preventDefault();
+    addChatAttachmentFiles(files);
 });
 
 
@@ -18341,6 +18569,7 @@ Reply with JSON only, for example {"effect":"rain","mood":"Sad"}.`;
     backToSelectionBtn.addEventListener('click', () => {
         stopAutoPlay();
         stopVoiceInput({ discard: true });
+        clearChatAttachments();
         saveChatDraftNow();
         closeChatSearch();
         closeChatMenu();

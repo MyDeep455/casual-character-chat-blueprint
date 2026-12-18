@@ -441,6 +441,7 @@
             <button type="button" class="reply-option-btn" id="reply-opt-2"></button>
         </div>
         <form id="chat-form">
+    <div id="chat-attachments" class="hidden" aria-label="Images attached to the next message"></div>
     <div class="textarea-wrapper">
         <div id="group-char-dropdown" class="hidden"></div>
         <div id="group-char-bubble" class="hidden">
@@ -450,6 +451,8 @@
         <textarea id="message-input" placeholder="Write a message..." rows="1"></textarea>
         <button type="button" id="stop-stream-btn" class="hidden" title="Stop Generation"><span class="stop-square"></span></button>
         <button type="button" id="voice-input-btn" class="hidden" title="Voice input" aria-label="Start voice input" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><line x1="12" y1="18" x2="12" y2="21.5"></line></svg></button>
+        <button type="button" id="chat-image-btn" title="Attach image" aria-label="Attach image"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><circle cx="8.5" cy="9.5" r="1.8"></circle><path d="M21 16l-5.5-5.5L5 20"></path></svg></button>
+        <input type="file" id="chat-image-input" accept="image/*" multiple hidden>
     </div>
     <button type="submit" id="dialog-btn"><span class="btn-icon" aria-hidden="true">💬</span><span class="btn-text">Character</span></button>
     <button type="button" id="story-btn"><span class="btn-icon" aria-hidden="true">📖</span><span class="btn-text">Narrator</span></button>
