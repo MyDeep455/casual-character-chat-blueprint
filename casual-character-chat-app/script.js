@@ -1123,6 +1123,9 @@ const defaultSettings = {
     let editorGallery = [];
     // Gallery pictures (by value) marked for the background slideshow.
     let editorSlideshowMarks = new Set();
+    // The gallery picture the background was framed from, by value like the
+    // marks; null once the background is replaced or removed.
+    let editorBackgroundSource = null;
     let currentChatId = null;
     let worldCharSelectedIds = new Set();
     let worldCharPickerTempIds = new Set();
@@ -10957,6 +10960,12 @@ async function assignGalleryImageTo(targetId) {
         const adjusted = await openImageAdjuster(src, imageAdjustOptionsFor(targetId));
         if (!adjusted) return;   // cancelled — leave the current image alone
         applyAdjustedCardImage(targetId, adjusted);
+        // After apply: its input event has just cleared the old source.
+        if (targetId === 'char-background') {
+            editorBackgroundSource = src;
+            editorSlideshowMarks.delete(src);
+            refreshEditorSlideshow();
+        }
     } catch (error) {
         console.error('Error using the gallery image:', error);
         showErrorAlert('There was an error processing the image file.');
@@ -11048,7 +11057,13 @@ if (galleryActionModal) {
 // itself first, then every gallery picture marked for the slideshow, each
 // change a slow crossfade. Stored on the card as
 //
-//   bgSlideshow: { enabled, interval (seconds), fit, images (gallery indices) }
+//   bgSlideshow: { enabled, interval (seconds), fit, images (gallery indices),
+//                  backgroundFrom (gallery index or null) }
+//
+// `backgroundFrom` is the gallery picture the background was framed from.
+// That picture is the background again, so the show leaves it out; played
+// right after the background it only looked like the first picture staying
+// up twice as long.
 //
 // The background was framed to the screen when it was set, so it is always
 // painted with `cover`. Gallery pictures were not, so `fit` decides for them:
@@ -11070,7 +11085,8 @@ function normalizeBgSlideshow(raw) {
         enabled: s.enabled === true,
         interval: Number.isFinite(interval) && interval >= 2 ? Math.min(3600, interval) : BG_SLIDESHOW_DEFAULT_INTERVAL,
         fit: s.fit === 'cover' ? 'cover' : 'contain',
-        images: Array.isArray(s.images) ? s.images.filter(i => Number.isInteger(i) && i >= 0) : []
+        images: Array.isArray(s.images) ? s.images.filter(i => Number.isInteger(i) && i >= 0) : [],
+        backgroundFrom: Number.isInteger(s.backgroundFrom) && s.backgroundFrom >= 0 ? s.backgroundFrom : null
     };
 }
 
@@ -11100,7 +11116,9 @@ function bgSlideshowSlides(character) {
     const backgroundUrl = getImageUrl(character.background);
     if (backgroundUrl) slides.push({ src: backgroundUrl, fit: 'cover' });
     const gallery = normalizeGallery(character.gallery);
+    const skip = backgroundUrl ? settings.backgroundFrom : null;
     [...new Set(settings.images)].sort((a, b) => a - b).forEach(i => {
+        if (i === skip) return;   // the background already shows this picture
         if (gallery[i]) slides.push({ src: gallery[i], fit: settings.fit });
     });
     return slides.length > 1 ? slides : [];
@@ -11141,6 +11159,7 @@ function refreshEditorSlideshow() {
 function resetEditorSlideshow(raw, gallery) {
     const settings = normalizeBgSlideshow(raw);
     editorSlideshowMarks = new Set(settings.images.map(i => gallery[i]).filter(Boolean));
+    editorBackgroundSource = settings.backgroundFrom === null ? null : (gallery[settings.backgroundFrom] || null);
     if (bgSlideshowToggle) {
         bgSlideshowToggle.checked = settings.enabled;
         bgSlideshowInterval.value = String(nearestSlideshowStep(settings.interval));
@@ -11154,8 +11173,16 @@ function readEditorSlideshow(gallery) {
         enabled: !!(bgSlideshowToggle && bgSlideshowToggle.checked),
         interval: slideshowIntervalFromSlider(),
         fit: bgSlideshowFit && bgSlideshowFit.value === 'cover' ? 'cover' : 'contain',
-        images: gallery.map((src, i) => (editorSlideshowMarks.has(src) ? i : -1)).filter(i => i >= 0)
+        images: gallery.map((src, i) => (editorSlideshowMarks.has(src) ? i : -1)).filter(i => i >= 0),
+        backgroundFrom: editorBackgroundSourceIndex(gallery)
     };
+}
+
+function editorBackgroundSourceIndex(gallery) {
+    const field = document.getElementById('char-background');
+    if (!editorBackgroundSource || !field || !field.value) return null;
+    const i = gallery.indexOf(editorBackgroundSource);
+    return i >= 0 ? i : null;
 }
 
 if (bgSlideshowToggle) {
@@ -11164,12 +11191,17 @@ if (bgSlideshowToggle) {
         // the likeliest wish; the badges show what was picked.
         if (bgSlideshowToggle.checked && editorGallery.length > 0
             && !editorGallery.some(src => editorSlideshowMarks.has(src))) {
-            editorGallery.forEach(src => editorSlideshowMarks.add(src));
+            editorGallery.forEach(src => {
+                if (src !== editorBackgroundSource) editorSlideshowMarks.add(src);
+            });
         }
         refreshEditorSlideshow();
     });
     bgSlideshowInterval.addEventListener('input', refreshEditorSlideshow);
-    document.getElementById('char-background')?.addEventListener('input', refreshEditorSlideshow);
+    document.getElementById('char-background')?.addEventListener('input', () => {
+        editorBackgroundSource = null;
+        refreshEditorSlideshow();
+    });
 }
 
 if (galleryActionSlideshowBtn) {
