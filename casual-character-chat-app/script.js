@@ -19287,34 +19287,32 @@ const charAvatarInput = document.getElementById('char-avatar');
 const charBackgroundInput = document.getElementById('char-background');
 
 // A picture stored on the card is megabytes of text, and laying that out in a
-// one-line field held up the whole editor. The field shows a short label
-// instead and the picture waits here. Everything that needs the real address
-// goes through readImageField().
-const STORED_IMAGE_LABEL = 'Uploaded image';
-const imageFieldSources = new WeakMap();
+// one-line field held up the whole editor. The field shows the first characters
+// of it instead and the picture waits here. Everything that needs the real
+// address goes through readImageField().
+const STORED_IMAGE_LABEL_CHARS = 20;
+const imageFieldSources = new WeakMap();   // field -> { source, label }
 
 function setImageField(field, source) {
-    const stored = /^data:/i.test(source || '');
-    if (stored) imageFieldSources.set(field, source);
-    else imageFieldSources.delete(field);
-    field.type = stored ? 'text' : 'url';   // the label is no valid URL
-    field.value = stored ? STORED_IMAGE_LABEL : (source || '');
+    if (/^data:/i.test(source || '')) {
+        const label = source.slice(0, STORED_IMAGE_LABEL_CHARS) + '...';
+        imageFieldSources.set(field, { source, label });
+        field.value = label;
+    } else {
+        imageFieldSources.delete(field);
+        field.value = source || '';
+    }
 }
 
 function readImageField(field) {
-    const holdsLabel = field.value === STORED_IMAGE_LABEL && imageFieldSources.has(field);
-    return holdsLabel ? imageFieldSources.get(field) : field.value;
+    const stored = imageFieldSources.get(field);
+    return stored && field.value === stored.label ? stored.source : field.value;
 }
 
 [charAvatarInput, charBackgroundInput].forEach(field => {
     // The label is replaced or deleted as a whole, not letter by letter.
     field.addEventListener('beforeinput', () => {
-        if (field.value === STORED_IMAGE_LABEL) field.select();
-    });
-    // Anything typed instead of the label is checked as a URL again.
-    field.addEventListener('input', () => {
-        const type = readImageField(field) === field.value ? 'url' : 'text';
-        if (field.type !== type) field.type = type;
+        if (readImageField(field) !== field.value) field.select();
     });
 });
 
