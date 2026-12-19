@@ -8749,6 +8749,8 @@ document.getElementById('open-world-char-picker-btn').addEventListener('click', 
     tempUploadedImages = {};
     resetEditorGallery([]);
     characterForm.reset();
+    setImageField(charAvatarInput, '');
+    setImageField(charBackgroundInput, '');
     resetEditorSlideshow(null, []);
     refreshTagEditorFromField();
     cardTypeCharacterRadio.checked = true;
@@ -8828,8 +8830,8 @@ if (editorDisplayUrl) {
 
   document.getElementById('card-name').value = character.name || '';
   document.getElementById('chat-name').value = isWorld ? '' : (character.chatName || character.name || '');
-  document.getElementById('char-avatar').value = avatarUrl;
-  document.getElementById('char-background').value = backgroundUrl;
+  setImageField(charAvatarInput, avatarUrl);
+  setImageField(charBackgroundInput, backgroundUrl);
   refreshEditorSlideshow();   // its status line counts the background
   document.getElementById('chat-list-screen').style.backgroundImage = backgroundUrl ? cssUrl(backgroundUrl) : 'none';
   charInstructionsInput.value = character.instructions || '';
@@ -9637,8 +9639,8 @@ async function setActivePersonaForChat(personaId) {
   const cardName = document.getElementById('card-name').value;
   const cardType = cardTypeWorldRadio.checked ? 'world' : 'character';
   const chatName = cardType === 'world' ? '' : document.getElementById('chat-name').value;
-  const avatarValue = document.getElementById('char-avatar').value;
-  const backgroundValue = document.getElementById('char-background').value;
+  const avatarValue = readImageField(charAvatarInput);
+  const backgroundValue = readImageField(charBackgroundInput);
   // Read before closeEditor() drops the working copy further down.
   const gallery = editorGallery.slice();
   const bgSlideshowSettings = readEditorSlideshow(gallery);
@@ -11258,10 +11260,50 @@ let editorGallerySession = 0;
 function resetEditorGallery(images) {
     editorGallery = images;
     editorGallerySession++;
-    renderEditorGallery();
+    renderEditorGallery(true);
 }
 
-function renderEditorGallery() {
+// Runs `fn` once the browser has drawn the current state of the page.
+function afterNextPaint(fn) {
+    requestAnimationFrame(() => setTimeout(fn, 0));
+}
+
+// Small copies of gallery pictures for the blurred fill behind a thumbnail.
+// Blurring a full-size picture per thumbnail looks the same and costs far more.
+const GALLERY_BACKDROP_SIDE = 64;
+const galleryBackdrops = new Map();
+
+async function galleryBackdrop(src) {
+    if (!/^data:/i.test(src)) return src;
+    if (galleryBackdrops.has(src)) return galleryBackdrops.get(src);
+    let result = src;
+    try {
+        const bitmap = await createImageBitmap(await (await fetch(src)).blob());
+        const scale = Math.min(1, GALLERY_BACKDROP_SIDE / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        result = canvas.toDataURL('image/png');
+    } catch (_) { /* the full picture does the job too */ }
+    if (galleryBackdrops.size >= 60) galleryBackdrops.clear();
+    galleryBackdrops.set(src, result);
+    return result;
+}
+
+async function paintGalleryThumb(thumb, src) {
+    const img = thumb.querySelector('img');
+    img.src = src;
+    try { await img.decode(); } catch (_) { /* a broken picture stays empty */ }
+    thumb.style.backgroundImage = cssUrl(await galleryBackdrop(src));
+}
+
+// `deferred` puts up empty tiles and loads the pictures one after another once
+// the editor is on screen.
+function renderEditorGallery(deferred = false) {
     const strip = document.getElementById('editor-gallery-strip');
     const addBtn = document.getElementById('editor-gallery-add-btn');
     if (!strip || !addBtn) return;
@@ -11274,10 +11316,9 @@ function renderEditorGallery() {
         thumb.className = 'editor-gallery-thumb effect-container';
         thumb.title = 'Use this image';
         thumb.setAttribute('aria-label', `Gallery image ${index + 1}`);
-        thumb.style.backgroundImage = cssUrl(src);
 
         const img = document.createElement('img');
-        img.src = src;
+        img.decoding = 'async';
         img.alt = '';
         img.draggable = false;   // a mouse drag scrolls the strip instead
         thumb.appendChild(img);
@@ -11286,7 +11327,18 @@ function renderEditorGallery() {
         // Appended, so the "+" tile stays first and in view no matter how far
         // the strip has grown.
         strip.appendChild(thumb);
+        if (!deferred) paintGalleryThumb(thumb, src);
     });
+
+    if (deferred && editorGallery.length) {
+        const images = editorGallery.slice();
+        const thumbs = [...strip.querySelectorAll('.editor-gallery-thumb')];
+        afterNextPaint(async () => {
+            for (let i = 0; i < thumbs.length; i++) {
+                if (thumbs[i].isConnected) await paintGalleryThumb(thumbs[i], images[i]);
+            }
+        });
+    }
 
     // Nothing to tap yet — the hint would only be in the way.
     const hint = document.getElementById('editor-gallery-hint');
@@ -16138,7 +16190,17 @@ Output ONLY the raw JSON object. No markdown fences, no commentary.`;
     // --- END NEW FEATURES ---
 
     newCharacterBtn.addEventListener('click', openEditorForNew);
-    editCharacterBtn.addEventListener('click', openEditorForEdit);
+    // Filling the editor takes a moment on a card with many pictures. The button
+    // gets one frame first, so its release is drawn instead of hanging pressed.
+    let editorOpening = false;
+    editCharacterBtn.addEventListener('click', () => {
+        if (editorOpening) return;
+        editorOpening = true;
+        afterNextPaint(() => {
+            editorOpening = false;
+            openEditorForEdit();
+        });
+    });
     copyCharacterBtn.addEventListener('click', handleCopyCharacter);
     // The whole card grid is rebuilt per search, so a burst of keystrokes is
     // answered once, just after typing pauses.
@@ -19222,8 +19284,42 @@ document.addEventListener('keydown', (event) => {
 
 
 const charAvatarInput = document.getElementById('char-avatar');
+const charBackgroundInput = document.getElementById('char-background');
+
+// A picture stored on the card is megabytes of text, and laying that out in a
+// one-line field held up the whole editor. The field shows a short label
+// instead and the picture waits here. Everything that needs the real address
+// goes through readImageField().
+const STORED_IMAGE_LABEL = 'Uploaded image';
+const imageFieldSources = new WeakMap();
+
+function setImageField(field, source) {
+    const stored = /^data:/i.test(source || '');
+    if (stored) imageFieldSources.set(field, source);
+    else imageFieldSources.delete(field);
+    field.type = stored ? 'text' : 'url';   // the label is no valid URL
+    field.value = stored ? STORED_IMAGE_LABEL : (source || '');
+}
+
+function readImageField(field) {
+    const holdsLabel = field.value === STORED_IMAGE_LABEL && imageFieldSources.has(field);
+    return holdsLabel ? imageFieldSources.get(field) : field.value;
+}
+
+[charAvatarInput, charBackgroundInput].forEach(field => {
+    // The label is replaced or deleted as a whole, not letter by letter.
+    field.addEventListener('beforeinput', () => {
+        if (field.value === STORED_IMAGE_LABEL) field.select();
+    });
+    // Anything typed instead of the label is checked as a URL again.
+    field.addEventListener('input', () => {
+        const type = readImageField(field) === field.value ? 'url' : 'text';
+        if (field.type !== type) field.type = type;
+    });
+});
+
 charAvatarInput.addEventListener('input', () => {
-    const url = charAvatarInput.value;
+    const url = readImageField(charAvatarInput);
     const editorAvatarContainer = editorAvatarImg.parentElement;
     if (url) {
         editorAvatarImg.src = url;
@@ -19248,11 +19344,10 @@ editorAvatarImg.onerror = () => {
     container.style.backgroundImage = 'none';
 };
 
-const charBackgroundInput = document.getElementById('char-background');
 const chatListScreenForPreview = document.getElementById('chat-list-screen');
 
 charBackgroundInput.addEventListener('input', () => {
-    const url = charBackgroundInput.value;
+    const url = readImageField(charBackgroundInput);
     if (url) {
         chatListScreenForPreview.style.backgroundImage = cssUrl(url);
         chatListScreenForPreview.style.backgroundSize = 'cover';
