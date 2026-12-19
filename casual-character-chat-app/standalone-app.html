@@ -39872,6 +39872,26 @@ function readImageField(field) {
     field.addEventListener('beforeinput', () => {
         if (readImageField(field) !== field.value) field.select();
     });
+    // Copying the label copies the whole address, so it opens in a browser tab.
+    ['copy', 'cut'].forEach(type => field.addEventListener(type, (e) => {
+        const source = readImageField(field);
+        if (source === field.value || !e.clipboardData) return;
+        if (field.selectionStart === field.selectionEnd) return;
+        e.preventDefault();
+        e.clipboardData.setData('text/plain', source);
+        if (type === 'cut') {
+            setImageField(field, '');
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }));
+    // A whole address pasted back in is shortened like a stored one.
+    field.addEventListener('paste', (e) => {
+        const text = (e.clipboardData?.getData('text/plain') || '').trim();
+        if (!/^data:image\//i.test(text)) return;
+        e.preventDefault();
+        setImageField(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
 });
 
 charAvatarInput.addEventListener('input', () => {
