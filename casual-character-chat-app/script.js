@@ -19290,12 +19290,14 @@ const charBackgroundInput = document.getElementById('char-background');
 // one-line field held up the whole editor. The field shows the first characters
 // of it instead and the picture waits here. Everything that needs the real
 // address goes through readImageField().
-const STORED_IMAGE_LABEL_CHARS = 20;
+// How much of the picture data follows the "data:image/webp;base64," part. The
+// file size sits in these characters, so different pictures look different.
+const STORED_IMAGE_LABEL_CHARS = 12;
 const imageFieldSources = new WeakMap();   // field -> { source, label }
 
 function setImageField(field, source) {
     if (/^data:/i.test(source || '')) {
-        const label = source.slice(0, STORED_IMAGE_LABEL_CHARS) + '...';
+        const label = source.slice(0, source.indexOf(',') + 1 + STORED_IMAGE_LABEL_CHARS) + '...';
         imageFieldSources.set(field, { source, label });
         field.value = label;
     } else {
