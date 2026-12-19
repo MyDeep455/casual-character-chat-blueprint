@@ -9689,6 +9689,14 @@ mark.chat-search-hit,
     transform: none;
 }
 
+/* Which linked web pages were read, below the text of the message */
+.message-web-pages {
+    margin-top: 6px;
+    font-size: 0.75em;
+    opacity: 0.8;
+    overflow-wrap: anywhere;
+}
+
 /* Pictures the user attached, above the text of their message */
 .message-attachments {
     display: flex;

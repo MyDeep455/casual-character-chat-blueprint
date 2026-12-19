@@ -95,6 +95,9 @@
                 The free image source sends your image prompt <strong>directly from your browser</strong> to the public image service Pollinations (image.pollinations.ai). If that service fails, the same prompt is sent to the backup service <strong>AI Horde</strong> (aihorde.net), where it is processed by computers run by independent volunteers; the free anime image sources send it there directly. Only the image prompt is sent - you see and can edit it before anything leaves your browser - never the rest of your chat or your API keys. The one exception is an AI Horde key you enter in App Settings: it is sent to AI Horde, and only there, to place your requests in its queue. Use the OpenRouter image source instead if you do not want prompts to go to these services. With the OpenRouter image source, the character picture you pick in the prompt box (avatar or background) is sent to OpenRouter together with the prompt, so the model can keep the character's look; pick <em>None</em> to send the prompt only.
             </p>
             <p>
+                <strong>Links in your messages</strong> are opened so the AI can read the page. The app sends the link, and nothing else from your chat, to this project's server, which fetches the page and returns its text; neither the link nor the text is stored or logged by the project. The website sees a visit from that server, not from you. The page's text then becomes part of your message to the AI provider you chose. You can switch this off with <em>Read Links in Messages</em> in the settings.
+            </p>
+            <p>
                 <strong>On-device models</strong> run entirely inside your browser: chats with them are not sent anywhere. Choosing one downloads its model file once from Hugging Face (huggingface.co) and the engine that runs it from jsDelivr (cdn.jsdelivr.net); like any download, this shows those services your IP address, but nothing you write.
             </p>
         </section>
