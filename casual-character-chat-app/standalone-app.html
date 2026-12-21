@@ -36251,6 +36251,23 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
 
     // ── AI Scenario Generator ──
 
+    // The "Thinking" switch under the model list of the character and scenario
+    // generators. It starts off every time and is not stored, so it never
+    // follows the chat's reasoning setting: off sends reasoning "none", on
+    // sends "low".
+    function createGeneratorThinkingToggle() {
+        const row = document.createElement('label');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;font-size:0.85em;color:#bbb;cursor:pointer;';
+        const text = document.createElement('span');
+        text.textContent = 'Thinking (reasoning models only)';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'toggle-switch';
+        input.checked = false;
+        row.append(text, input);
+        return { row, effort: () => (input.checked ? 'low' : 'none') };
+    }
+
     function showScenarioGeneratorModal(charName, isWorld = false) {
         return new Promise(resolve => {
             const overlay = document.createElement('div');
@@ -36307,7 +36324,11 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
                     modelDropdown.appendChild(opt);
                 });
             }
+            modelDropdown.style.marginBottom = '10px';
             modal.appendChild(modelDropdown);
+
+            const thinking = createGeneratorThinkingToggle();
+            modal.appendChild(thinking.row);
 
             const btns = document.createElement('div');
             btns.className = 'custom-dialog-buttons';
@@ -36327,7 +36348,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
 
             confirmBtn.addEventListener('click', () => {
                 overlay.remove();
-                resolve({ hints: hintInput.value.trim(), modelId: modelDropdown.value || null });
+                resolve({ hints: hintInput.value.trim(), modelId: modelDropdown.value || null, reasoningEffort: thinking.effort() });
             });
             cancelBtn.addEventListener('click', () => { overlay.remove(); resolve(null); });
         });
@@ -36352,7 +36373,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         const result = await showScenarioGeneratorModal(isWorld ? worldName : charName, isWorld);
         if (!result) return;
 
-        const { hints, modelId } = result;
+        const { hints, modelId, reasoningEffort } = result;
         const btn = document.getElementById('ai-scenario-btn');
         const originalText = btn.textContent;
         btn.innerHTML = '<span class="btn-spinner"></span> Generating…';
@@ -36400,7 +36421,7 @@ Lore/Background: ${charLore.substring(0, 700)}${hintSection}
 Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
             }
 
-            const text = await callAISimple(systemPrompt, 'Generate the scenario now.', modelId);
+            const text = await callAISimple(systemPrompt, 'Generate the scenario now.', modelId, null, reasoningEffort);
             if (!text || !text.trim()) throw new Error('Empty response from AI.');
 
             const autoTitle = text.split(/\s+/).slice(0, 5).join(' ').replace(/[.,"!?…]+$/, '') + '…';
@@ -36497,6 +36518,24 @@ Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
             descInput.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;resize:vertical;font-family:inherit;';
             modal.appendChild(descInput);
 
+            const urlLabel = document.createElement('label');
+            urlLabel.textContent = 'Reference URL (optional):';
+            urlLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
+            modal.appendChild(urlLabel);
+
+            const urlInput = document.createElement('input');
+            urlInput.type = 'url';
+            urlInput.placeholder = 'https://onepiece.fandom.com/wiki/Roronoa_Zoro';
+            urlInput.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:4px;box-sizing:border-box;';
+            modal.appendChild(urlInput);
+
+            const urlNote = document.createElement('p');
+            urlNote.style.cssText = 'margin:0 0 14px;font-size:0.78em;color:#777;line-height:1.4;';
+            urlNote.textContent = isWorld
+                ? 'Paste a world wiki or lore page. The AI will read its content and use it as reference for the world card.'
+                : 'Paste a character wiki or profile page. The AI will read its content and use it as reference for the character card.';
+            modal.appendChild(urlNote);
+
             const modelLabel = document.createElement('label');
             modelLabel.textContent = 'AI Model:';
             modelLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
@@ -36520,25 +36559,11 @@ Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
                     modelDropdown.appendChild(opt);
                 });
             }
+            modelDropdown.style.marginBottom = '10px';
             modal.appendChild(modelDropdown);
 
-            const urlLabel = document.createElement('label');
-            urlLabel.textContent = 'Reference URL (optional):';
-            urlLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
-            modal.appendChild(urlLabel);
-
-            const urlInput = document.createElement('input');
-            urlInput.type = 'url';
-            urlInput.placeholder = 'https://onepiece.fandom.com/wiki/Roronoa_Zoro';
-            urlInput.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:4px;box-sizing:border-box;';
-            modal.appendChild(urlInput);
-
-            const urlNote = document.createElement('p');
-            urlNote.style.cssText = 'margin:0 0 14px;font-size:0.78em;color:#777;line-height:1.4;';
-            urlNote.textContent = isWorld
-                ? 'Paste a world wiki or lore page. The AI will read its content and use it as reference for the world card.'
-                : 'Paste a character wiki or profile page. The AI will read its content and use it as reference for the character card.';
-            modal.appendChild(urlNote);
+            const thinking = createGeneratorThinkingToggle();
+            modal.appendChild(thinking.row);
 
             const btns = document.createElement('div');
             btns.className = 'custom-dialog-buttons';
@@ -36558,7 +36583,7 @@ Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
 
             confirmBtn.addEventListener('click', () => {
                 overlay.remove();
-                resolve({ desc: descInput.value.trim(), modelId: modelDropdown.value || null, referenceUrl: urlInput.value.trim() });
+                resolve({ desc: descInput.value.trim(), modelId: modelDropdown.value || null, referenceUrl: urlInput.value.trim(), reasoningEffort: thinking.effort() });
             });
             cancelBtn.addEventListener('click', () => { overlay.remove(); resolve(null); });
         });
@@ -36571,7 +36596,7 @@ Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
         const isWorld = cardTypeWorldRadio.checked;
         const result = await showCharacterGeneratorModal(isEditing, isWorld);
         if (!result || !result.modelId) return;
-        const { desc, modelId: selectedModelId, referenceUrl } = result;
+        const { desc, modelId: selectedModelId, referenceUrl, reasoningEffort } = result;
         const btn = document.getElementById('ai-generate-char-btn');
         const originalText = btn.textContent;
         btn.innerHTML = '<span class="btn-spinner"></span> Generating…';
@@ -36660,7 +36685,7 @@ Output ONLY the raw JSON object. No markdown fences, no commentary.`;
             }
             // Escape bare newlines/tabs inside JSON string values (common AI output issue)
             const normalizeJson = s => s.replace(/"(?:[^"\\]|\\.)*"/gs, m => m.replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t'));
-            const result = normalizeJson(await callAISimple(systemPrompt, userMessage, selectedModelId, signal));
+            const result = normalizeJson(await callAISimple(systemPrompt, userMessage, selectedModelId, signal, reasoningEffort));
             let parsed;
             try {
                 // Bracket-counting extraction: handles preamble {braces} before the JSON
