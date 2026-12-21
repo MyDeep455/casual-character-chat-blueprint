@@ -6917,6 +6917,24 @@ body.image-gen-off .generate-image-btn {
     flex: 0 1 calc(50% - 4px);
 }
 
+/* On desktop the two scenario buttons are narrower with a wide gap between them,
+   so "Add Scenario" and "Generate Scenario (AI)" read as two separate choices.
+   The lore buttons keep the width of one of them. */
+@media (min-width: 769px) {
+    .scenario-action-row {
+        gap: 48px;
+    }
+
+    .scenario-action-row .add-scenario-button {
+        flex: 0 1 34%;
+    }
+
+    #lore-flat-container .scenario-action-row .add-scenario-button,
+    #lore-keyword-container .scenario-action-row .add-scenario-button {
+        flex: 0 1 34%;
+    }
+}
+
 
 /* ═══════════════════════════════════════════════════════════
    NEW FEATURES — F, A, E, B, C, D
