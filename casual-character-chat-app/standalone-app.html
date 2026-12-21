@@ -36073,6 +36073,167 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         return fromJson.slice(0, 1);
     }
 
+    // ── Character / world generator response parsing ──
+
+    // The generator asks for one JSON object, and local models wrap it in
+    // everything imaginable: a <think> block full of {placeholder} braces, a
+    // fence, dialogue quoted with bare "..." inside a string value, the object
+    // split into several {...}{...} pieces, or an answer cut off mid-field.
+    // The old scan counted braces without knowing about strings, so one stray
+    // brace in the reasoning lost the real object behind it and the user saw
+    // "Could not parse". Strict JSON still wins outright; the field-by-field
+    // read further down is only the last resort.
+    const CARD_PARSE_MAX_STARTS = 40;
+
+    // Index of the '}' that closes the object opening at `start`, skipping
+    // braces inside strings; -1 when the answer was cut off before it.
+    function findJsonObjectEnd(text, start) {
+        let depth = 0, inStr = false, esc = false;
+        for (let i = start; i < text.length; i++) {
+            const ch = text[i];
+            if (esc) { esc = false; continue; }
+            if (inStr) {
+                if (ch === '\\') esc = true;
+                else if (ch === '"') inStr = false;
+                continue;
+            }
+            if (ch === '"') inStr = true;
+            else if (ch === '{') depth++;
+            else if (ch === '}' && --depth === 0) return i;
+        }
+        return -1;
+    }
+
+    // Only reached once strict parsing has failed, so valid JSON never goes
+    // through it.
+    function repairCardJson(text) {
+        let s = text;
+        s = s.replace(new RegExp(`([{,:]\\s*)[${REPLY_FANCY_QUOTES}]`, 'g'), '$1"');
+        s = s.replace(new RegExp(`[${REPLY_FANCY_QUOTES}](\\s*[,}\\]:])`, 'g'), '"$1');
+        // A quote inside a string that is not followed by , : } ] is dialogue
+        // the model forgot to escape, not the end of the value.
+        let out = '', inStr = false, esc = false;
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (esc) { esc = false; out += ch; continue; }
+            if (inStr && ch === '\\') { esc = true; out += ch; continue; }
+            if (ch === '"') {
+                if (!inStr) { inStr = true; out += ch; continue; }
+                const next = s.slice(i + 1).match(/^\s*(.)/s);
+                if (!next || /[,:}\]]/.test(next[1])) { inStr = false; out += ch; }
+                else out += '\\"';
+                continue;
+            }
+            if (inStr && ch === '\n') { out += '\\n'; continue; }
+            if (inStr && ch === '\r') continue;
+            if (inStr && ch === '\t') { out += '\\t'; continue; }
+            out += ch;
+        }
+        s = out.replace(/,\s*([\]}])/g, '$1');
+        // Cut off mid-generation: close the open string, arrays and objects.
+        const stack = [];
+        inStr = false; esc = false;
+        for (const ch of s) {
+            if (esc) { esc = false; continue; }
+            if (inStr) { if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+            if (ch === '"') inStr = true;
+            else if (ch === '{' || ch === '[') stack.push(ch === '{' ? '}' : ']');
+            else if ((ch === '}' || ch === ']') && stack.length) stack.pop();
+        }
+        if (inStr) s += '"';
+        s = s.replace(/[,:]\s*$/, '');
+        while (stack.length) s += stack.pop();
+        return s;
+    }
+
+    function unescapeCardString(s) {
+        return s.replace(/\\(["\\/nrt])/g, (_, c) => ({ n: '\n', r: '', t: '\t' }[c] ?? c));
+    }
+
+    // Last resort: read each expected field on its own. This survives what no
+    // JSON repair can: quotes that look like delimiters ("Hi", she says) and
+    // fields spread over several objects.
+    function readCardFields(text, keys) {
+        const keyAlt = keys.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+        const fields = {};
+        for (const key of keys) {
+            const keyRe = new RegExp(`(?<!\\w)["']?${key}["']?\\s*:\\s*`, 'g');
+            let best = '';
+            for (let m = keyRe.exec(text); m; m = keyRe.exec(text)) {
+                const rest = text.slice(m.index + m[0].length);
+                let value = '';
+                if (rest[0] === '"' || REPLY_FANCY_QUOTES.includes(rest[0])) {
+                    const body = rest.slice(1);
+                    const endRe = new RegExp(`["${REPLY_FANCY_QUOTES}](?=\\s*(?:,\\s*["']?(?:${keyAlt})["']?\\s*:|}|$))`);
+                    const end = body.search(endRe);
+                    value = unescapeCardString(end === -1 ? body : body.slice(0, end));
+                } else if (rest[0] === '[' || rest[0] === '{') {
+                    const close = rest[0] === '[' ? rest.indexOf(']') : findJsonObjectEnd(rest, 0);
+                    const span = close === -1 ? rest : rest.slice(0, close + 1);
+                    let parsedValue = null;
+                    for (const attempt of [span, repairCardJson(span)]) {
+                        try { parsedValue = JSON.parse(attempt); break; } catch (_) {}
+                    }
+                    value = parsedValue != null ? cardFieldText(parsedValue) : span.replace(/^[[{]|[\]}]$/g, '');
+                } else {
+                    const end = rest.search(new RegExp(`,\\s*["']?(?:${keyAlt})["']?\\s*:|}|\\n`));
+                    value = (end === -1 ? rest : rest.slice(0, end)).trim();
+                }
+                value = value.trim();
+                if (value.length > best.length) best = value;
+            }
+            if (best) fields[key] = best;
+        }
+        return fields;
+    }
+
+    // A field the model answered as an array or as nested sections (despite
+    // being asked for plain text) becomes readable text, not "[object Object]".
+    function cardFieldText(value) {
+        if (value == null) return '';
+        if (Array.isArray(value)) {
+            const items = value.map(cardFieldText).filter(Boolean);
+            // Tags read as a list; bullet points and sentences one per line.
+            return items.join(items.some(t => t.length > 40 || /[,.]/.test(t)) ? '\n' : ', ');
+        }
+        if (typeof value === 'object') {
+            return Object.entries(value)
+                .map(([k, v]) => `${k}\n${cardFieldText(v)}`)
+                .join('\n\n');
+        }
+        return String(value);
+    }
+
+    // Returns the object with the most of the expected keys filled in, or null
+    // when none of them could be found anywhere in the answer.
+    function parseGeneratedCardJson(raw, keys) {
+        const text = stripSuggestionWrapping(raw);
+        if (!text) return null;
+        const score = obj => (obj && typeof obj === 'object' && !Array.isArray(obj))
+            ? keys.filter(k => obj[k] != null && cardFieldText(obj[k]).trim()).length
+            : 0;
+        let best = null, bestScore = 0;
+        const consider = obj => {
+            const s = score(obj);
+            if (s > bestScore) { best = obj; bestScore = s; }
+            return s === keys.length;
+        };
+        let starts = 0;
+        for (let i = text.indexOf('{'); i !== -1 && starts < CARD_PARSE_MAX_STARTS; i = text.indexOf('{', i + 1)) {
+            starts++;
+            const end = findJsonObjectEnd(text, i);
+            const span = end === -1 ? text.slice(i) : text.slice(i, end + 1);
+            for (const attempt of [span, repairCardJson(span)]) {
+                let obj = null;
+                try { obj = JSON.parse(attempt); } catch (_) { continue; }
+                if (consider(obj)) return best;
+                break;
+            }
+        }
+        consider(readCardFields(text, keys));
+        return bestScore > 0 ? best : null;
+    }
+
     function replyOptionsDropdownEl() {
         return document.getElementById('reply-options-dropdown');
     }
@@ -36760,41 +36921,26 @@ Output ONLY the raw JSON object. No markdown fences, no commentary.`;
                     ? `Create a character based on the following reference material${desc ? ` and this concept: ${desc}` : ''}.\n\nReference:\n${refContent}`
                     : desc ? `Create a character based on this concept: ${desc}` : 'Create a random interesting character.';
             }
-            // Escape bare newlines/tabs inside JSON string values (common AI output issue)
-            const normalizeJson = s => s.replace(/"(?:[^"\\]|\\.)*"/gs, m => m.replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t'));
-            const result = normalizeJson(await callAISimple(systemPrompt, userMessage, selectedModelId, signal, reasoningEffort));
-            let parsed;
-            try {
-                // Bracket-counting extraction: handles preamble {braces} before the JSON
-                let depth = 0, jsonStart = -1;
-                for (let i = 0; i < result.length; i++) {
-                    if (result[i] === '{') { if (depth++ === 0) jsonStart = i; }
-                    else if (result[i] === '}' && depth > 0 && --depth === 0) {
-                        const candidate = result.slice(jsonStart, i + 1);
-                        try { parsed = JSON.parse(candidate); break; } catch (_) {}
-                        jsonStart = -1;
-                    }
-                }
-                // Repair truncated JSON (response cut off mid-generation)
-                if (!parsed && jsonStart !== -1) {
-                    try {
-                        let frag = result.slice(jsonStart);
-                        let inStr = false, esc = false, openD = 0;
-                        for (const ch of frag) {
-                            if (esc) { esc = false; continue; }
-                            if (ch === '\\' && inStr) { esc = true; continue; }
-                            if (ch === '"') { inStr = !inStr; continue; }
-                            if (!inStr) { if (ch === '{') openD++; else if (ch === '}') openD--; }
-                        }
-                        let repaired = frag;
-                        if (inStr) repaired += '"';
-                        while (openD-- > 0) repaired += '}';
-                        parsed = JSON.parse(normalizeJson(repaired));
-                    } catch (_) {}
-                }
-                if (!parsed) throw new Error();
-            } catch (e) {
-                throw new Error(`Could not parse AI response. Got: "${result.slice(0, 120)}"`);
+            const expectedKeys = isWorld
+                ? ['worldName', 'description', 'lore', 'worldRules', 'tags']
+                : ['cardName', 'chatName', 'description', 'tags', 'instructions'];
+            let result = '', parsed = null;
+            // Local models sometimes answer with only reasoning or a template
+            // echo; one quiet retry fixes most of those before the user sees it.
+            for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+                const msg = attempt === 0 ? userMessage
+                    : `${userMessage}\n\nReply with ONLY the JSON object, starting with { and ending with }. Escape any quotation marks inside values as \\".`;
+                result = await callAISimple(systemPrompt, msg, selectedModelId, signal, reasoningEffort);
+                parsed = parseGeneratedCardJson(result, expectedKeys);
+            }
+            if (!parsed) {
+                const shown = stripSuggestionWrapping(result).replace(/\s+/g, ' ').trim();
+                throw new Error(shown
+                    ? `Could not parse AI response. Got: "${shown.slice(0, 160)}${shown.length > 160 ? '…' : ''}"`
+                    : 'The model returned only reasoning and no answer. Try again, or pick a model with a larger output limit.');
+            }
+            for (const key of expectedKeys) {
+                if (parsed[key] != null && typeof parsed[key] !== 'string') parsed[key] = cardFieldText(parsed[key]);
             }
             if (isWorld) {
                 if (parsed.worldName) {
