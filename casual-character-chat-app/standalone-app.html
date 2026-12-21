@@ -5527,11 +5527,12 @@ body.image-gen-off .generate-image-btn {
   }
 }
 
+/* Phones: Save and Cancel are 240px wide whichever way the phone is held. */
 @media (max-width: 768px) {
   #character-editor-modal .editor-header-buttons,
   #character-form .form-buttons {
     width: 82%;
-    max-width: 320px;
+    max-width: 240px;
   }
 }
 
@@ -6516,11 +6517,12 @@ body.image-gen-off .generate-image-btn {
   }
 }
 
+/* Phones: Save and Cancel are 240px wide whichever way the phone is held. */
 @media (max-width: 768px) {
   #character-editor-modal .editor-header-buttons,
   #character-form .form-buttons {
     width: 82%;
-    max-width: 320px;
+    max-width: 240px;
   }
 }
 
@@ -6964,8 +6966,8 @@ body.image-gen-off .generate-image-btn {
 @media (orientation: landscape) and (max-height: 560px) {
     #character-editor-modal .editor-header-buttons,
     #character-form .form-buttons {
-        width: auto;
-        max-width: 240px;
+        width: 240px;
+        max-width: 82%;
     }
 
     #ai-generate-char-btn {
