@@ -1726,6 +1726,7 @@ h1 {
     width: 90%;
     max-width: 810px; 
     max-height: 85vh;
+    max-height: min(85vh, calc(100dvh - 24px));
     overflow-y: auto; 
     border: 1px solid rgba(255, 255, 255, 0.1);
     position: relative;
@@ -2241,6 +2242,11 @@ max-height: 27em;
     box-shadow: 0 5px 20px rgba(0,0,0,0.5);
     width: 90%;
     max-width: 70%;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
 }
@@ -2395,6 +2401,7 @@ max-height: 27em;
     width: 90%;
     max-width: 70%;
     max-height: 84vh;
+    max-height: min(84vh, calc(100dvh - 24px));
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -5208,6 +5215,12 @@ body.image-gen-off .generate-image-btn {
     box-shadow: 0 5px 20px rgba(0,0,0,0.5);
     width: 90%;
     max-width: 360px;
+    /* Never taller than the visible screen (phones held sideways are only
+       ~360px high): the dialog scrolls instead of spilling past the edges. */
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     text-align: left;
     border: 1px solid rgba(255, 255, 255, 0.1);
     box-sizing: border-box;
@@ -5562,7 +5575,9 @@ body.image-gen-off .generate-image-btn {
     flex-direction: column;
     justify-content: flex-start;
     max-height: calc(100vh - 72px);
-    overflow: hidden;
+    max-height: calc(100dvh - 36px);
+    overflow-x: hidden;
+    overflow-y: auto;
     margin: 18px auto;
     padding: 20px;
   }
@@ -8209,6 +8224,9 @@ body.image-gen-off .generate-image-btn {
     box-sizing: border-box;
     max-width: min(560px, 94vw);
     max-height: 94vh;
+    max-height: min(94vh, calc(100dvh - 12px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     align-items: center;
