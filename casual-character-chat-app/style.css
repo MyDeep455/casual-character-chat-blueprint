@@ -2888,15 +2888,32 @@ max-height: 27em;
     border-color: rgba(180, 150, 255, 0.5);
 }
 
+/* The AI generate buttons wear a glowing violet frame so they stand out from the plain buttons around them. */
 .ai-generate-btn {
-    background: linear-gradient(135deg, rgba(90, 50, 170, 0.60), rgba(50, 90, 170, 0.60));
-    border-color: rgba(160, 130, 255, 0.35);
+    background: linear-gradient(135deg, rgba(90, 50, 170, 0.70), rgba(50, 90, 170, 0.70));
+    border: 2px solid rgba(195, 165, 255, 0.85);
+    font-weight: 600;
     margin-bottom: 12px;
+    box-shadow: 0 0 10px rgba(160, 120, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    animation: ai-generate-glow 2.6s ease-in-out infinite;
 }
 
 .ai-generate-btn:hover {
-    background: linear-gradient(135deg, rgba(120, 70, 220, 0.80), rgba(70, 120, 220, 0.80)) !important;
-    border-color: rgba(190, 160, 255, 0.55);
+    background: linear-gradient(135deg, rgba(120, 70, 220, 0.85), rgba(70, 120, 220, 0.85)) !important;
+    border-color: rgba(225, 205, 255, 1);
+}
+
+.ai-generate-btn:disabled {
+    animation: none;
+}
+
+@keyframes ai-generate-glow {
+    0%, 100% { box-shadow: 0 0 6px rgba(160, 120, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+    50% { box-shadow: 0 0 16px rgba(175, 135, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-generate-btn { animation: none; }
 }
 
 

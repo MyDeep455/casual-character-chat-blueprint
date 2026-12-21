@@ -8320,7 +8320,7 @@ function updateSingleMessageView(messageId) {
     function closeEditor() {
     if (charGenAbortController) { charGenAbortController.abort(); charGenAbortController = null; }
     const genBtn = document.getElementById('ai-generate-char-btn');
-    if (genBtn) { genBtn.textContent = cardTypeWorldRadio.checked ? '✨ AI Generate World' : '✨ AI Generate Character'; genBtn.disabled = false; }
+    if (genBtn) { genBtn.textContent = cardTypeWorldRadio.checked ? '✨ Generate World (AI)' : '✨ Generate Character (AI)'; genBtn.disabled = false; }
     document.getElementById('card-name').style.height = 'auto';
     tempUploadedImages = {};
     resetEditorGallery([]);
@@ -8349,7 +8349,7 @@ function updateSingleMessageView(messageId) {
         : 'Tap an image to set it as avatar or background.';
     document.getElementById('char-description-label').textContent = isWorld ? 'World Description:' : 'Character Description:';
     const genBtn = document.getElementById('ai-generate-char-btn');
-    if (genBtn) genBtn.textContent = isWorld ? '✨ AI Generate World' : '✨ AI Generate Character';
+    if (genBtn) genBtn.textContent = isWorld ? '✨ Generate World (AI)' : '✨ Generate Character (AI)';
     document.getElementById('card-name').placeholder = isWorld
         ? "e.g., 'The Iron Reaches - Steampunk Empire'"
         : "e.g., 'Natsuki Subaru - Re:Zero'";
@@ -15930,7 +15930,7 @@ Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
 
             const h3 = document.createElement('h3');
             h3.style.cssText = 'margin:0 0 10px;font-size:1.05em;';
-            h3.textContent = isWorld ? '✨ AI Generate World' : '✨ AI Generate Character';
+            h3.textContent = isWorld ? '✨ Generate World (AI)' : '✨ Generate Character (AI)';
             modal.appendChild(h3);
 
             const p = document.createElement('p');

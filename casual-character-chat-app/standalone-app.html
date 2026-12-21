@@ -2910,15 +2910,32 @@ max-height: 27em;
     border-color: rgba(180, 150, 255, 0.5);
 }
 
+/* The AI generate buttons wear a glowing violet frame so they stand out from the plain buttons around them. */
 .ai-generate-btn {
-    background: linear-gradient(135deg, rgba(90, 50, 170, 0.60), rgba(50, 90, 170, 0.60));
-    border-color: rgba(160, 130, 255, 0.35);
+    background: linear-gradient(135deg, rgba(90, 50, 170, 0.70), rgba(50, 90, 170, 0.70));
+    border: 2px solid rgba(195, 165, 255, 0.85);
+    font-weight: 600;
     margin-bottom: 12px;
+    box-shadow: 0 0 10px rgba(160, 120, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    animation: ai-generate-glow 2.6s ease-in-out infinite;
 }
 
 .ai-generate-btn:hover {
-    background: linear-gradient(135deg, rgba(120, 70, 220, 0.80), rgba(70, 120, 220, 0.80)) !important;
-    border-color: rgba(190, 160, 255, 0.55);
+    background: linear-gradient(135deg, rgba(120, 70, 220, 0.85), rgba(70, 120, 220, 0.85)) !important;
+    border-color: rgba(225, 205, 255, 1);
+}
+
+.ai-generate-btn:disabled {
+    animation: none;
+}
+
+@keyframes ai-generate-glow {
+    0%, 100% { box-shadow: 0 0 6px rgba(160, 120, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+    50% { box-shadow: 0 0 16px rgba(175, 135, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-generate-btn { animation: none; }
 }
 
 
@@ -11117,7 +11134,7 @@ mark.highlight.current-match {
                 <input type="file" id="gallery-uploader" class="visually-hidden" accept="image/*" multiple>
                 <input type="hidden" id="editing-char-id">
 
-                <button type="button" id="ai-generate-char-btn" class="settings-action-btn ai-generate-btn">✨ AI Generate Character</button>
+                <button type="button" id="ai-generate-char-btn" class="settings-action-btn ai-generate-btn">✨ Generate Character (AI)</button>
 
                 <div class="card-type-toggle">
     <label class="card-type-option is-active" id="type-option-character">
@@ -11250,7 +11267,7 @@ mark.highlight.current-match {
     </div>
 <div class="scenario-action-row">
     <button type="button" id="add-scenario-btn" class="add-scenario-button">+ Add Scenario</button>
-    <button type="button" id="ai-scenario-btn" class="add-scenario-button ai-generate-btn">✨ Generate Scenario</button>
+    <button type="button" id="ai-scenario-btn" class="add-scenario-button ai-generate-btn">✨ Generate Scenario (AI)</button>
 </div>
        
                <div class="form-buttons">
@@ -28876,7 +28893,7 @@ function updateSingleMessageView(messageId) {
     function closeEditor() {
     if (charGenAbortController) { charGenAbortController.abort(); charGenAbortController = null; }
     const genBtn = document.getElementById('ai-generate-char-btn');
-    if (genBtn) { genBtn.textContent = cardTypeWorldRadio.checked ? '✨ AI Generate World' : '✨ AI Generate Character'; genBtn.disabled = false; }
+    if (genBtn) { genBtn.textContent = cardTypeWorldRadio.checked ? '✨ Generate World (AI)' : '✨ Generate Character (AI)'; genBtn.disabled = false; }
     document.getElementById('card-name').style.height = 'auto';
     tempUploadedImages = {};
     resetEditorGallery([]);
@@ -28905,7 +28922,7 @@ function updateSingleMessageView(messageId) {
         : 'Tap an image to set it as avatar or background.';
     document.getElementById('char-description-label').textContent = isWorld ? 'World Description:' : 'Character Description:';
     const genBtn = document.getElementById('ai-generate-char-btn');
-    if (genBtn) genBtn.textContent = isWorld ? '✨ AI Generate World' : '✨ AI Generate Character';
+    if (genBtn) genBtn.textContent = isWorld ? '✨ Generate World (AI)' : '✨ Generate Character (AI)';
     document.getElementById('card-name').placeholder = isWorld
         ? "e.g., 'The Iron Reaches - Steampunk Empire'"
         : "e.g., 'Natsuki Subaru - Re:Zero'";
@@ -36486,7 +36503,7 @@ Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
 
             const h3 = document.createElement('h3');
             h3.style.cssText = 'margin:0 0 10px;font-size:1.05em;';
-            h3.textContent = isWorld ? '✨ AI Generate World' : '✨ AI Generate Character';
+            h3.textContent = isWorld ? '✨ Generate World (AI)' : '✨ Generate Character (AI)';
             modal.appendChild(h3);
 
             const p = document.createElement('p');
@@ -40594,7 +40611,7 @@ No one else, including the developer, can access your characters or conversation
     <h3>The Editor Header</h3>
     <ul>
         <li><strong>Estimated Tokens Counter:</strong> In the top-right corner, a counter gives you a live estimate of the "tokens" your character definition uses. Tokens are pieces of words that the AI processes. A higher token count means a more detailed character but also a larger context for the AI to handle in every message, which can affect API costs and response times.</li>
-        <li><strong>✨ AI Generate Character / AI Generate World:</strong> A button at the top of the editor that lets you generate a complete card using AI. Click it and a large text box opens where you can describe the concept in as much detail as you like (e.g., "a stern samurai from feudal Japan" or "Rem from Re:Zero — include personality, appearance, speech style…"). Then choose which of your saved AI models should do the generation. The AI will research known characters from series, games, or manga if applicable, and fill in all fields — name, description, lore, tags, and instructions — for you automatically. If the AI provider is unavailable or returns an error, a clear message will tell you what went wrong. <em>Note: If you are editing an existing character or world, the generator will overwrite their current data. A warning is shown before the AI runs.</em> When the card type is set to <strong>World</strong>, this button becomes <strong>✨ AI Generate World</strong> — describe the world concept and the AI will fill in its name, description, and lore.</li>
+        <li><strong>✨ Generate Character (AI) / Generate World (AI):</strong> A button at the top of the editor that lets you generate a complete card using AI. Click it and a large text box opens where you can describe the concept in as much detail as you like (e.g., "a stern samurai from feudal Japan" or "Rem from Re:Zero — include personality, appearance, speech style…"). Then choose which of your saved AI models should do the generation. The AI will research known characters from series, games, or manga if applicable, and fill in all fields — name, description, lore, tags, and instructions — for you automatically. If the AI provider is unavailable or returns an error, a clear message will tell you what went wrong. <em>Note: If you are editing an existing character or world, the generator will overwrite their current data. A warning is shown before the AI runs.</em> When the card type is set to <strong>World</strong>, this button becomes <strong>✨ Generate World (AI)</strong> — describe the world concept and the AI will fill in its name, description, and lore.</li>
     </ul>
 
     <h3>Card Type: Character vs. World</h3>
@@ -40717,7 +40734,7 @@ No one else, including the developer, can access your characters or conversation
     <ul>
         <li>Click the <code>+ Add Scenario</code> button to add a new, empty scenario block.</li>
         <li>Scenarios you already had are untouched by the split - their existing text is simply shown in the <strong>Greeting</strong> box, with an empty <strong>Chat Memories</strong> box underneath. The same is true for characters imported from a card or brought in through the Character Card Browser. A Story Line written in an earlier version is not lost either: it is simply shown as that scenario's memories now.</li>
-        <li>Click the <code>✨ Generate Scenario</code> button to have an AI write an opening scene for you, straight into the <strong>Greeting</strong> box. You can optionally enter hints (genre, setting, relationship, etc.) or leave the field empty for a random scenario. The AI will always address you as "you" in second person for an immersive experience. If the AI provider fails, an informative error message is displayed.</li>
+        <li>Click the <code>✨ Generate Scenario (AI)</code> button to have an AI write an opening scene for you, straight into the <strong>Greeting</strong> box. You can optionally enter hints (genre, setting, relationship, etc.) or leave the field empty for a random scenario. The AI will always address you as "you" in second person for an immersive experience. If the AI provider fails, an informative error message is displayed.</li>
         <li>Click the <code>🗑️</code> button next to a scenario to delete that scenario.</li>
     </ul>
 
