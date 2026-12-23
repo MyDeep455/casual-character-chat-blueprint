@@ -21311,24 +21311,27 @@ function mergeContinuationText(originalText, continuationText) {
 // Phones and computers are offered different ones. A computer list entry has to
 // run in 4 GB of graphics memory, context included. A phone keeps to about
 // 1.3 GB, because a browser tab that asks for more is simply closed there.
+//
+// All of them are uncensored versions (abliterated: the model's habit of
+// refusing is taken out of its weights). A replacement has to be one as well.
 const WLLAMA_CDN = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/';
 const ON_DEVICE_MODEL_PREFIX = 'on-device/';
 const ON_DEVICE_MODELS_BY_DEVICE = {
     computer: [
-        { id: 'on-device/qwen3.5-4b', name: 'Qwen3.5 4B', icon: '🖥️', sizeGb: 2.7, nCtx: 8192,
-          url: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf' },
+        { id: 'on-device/qwen3.5-4b', name: 'Qwen3.5 4B', icon: '🖥️', sizeGb: 2.8, nCtx: 8192,
+          url: 'https://huggingface.co/darrellbest/Qwen3.5-4B-Heretic-GGUF/resolve/main/Qwen3.5-4B-Heretic-Q4_K_M.gguf' },
         { id: 'on-device/nemotron-bolt-e4b', name: 'Nemotron Bolt E4B', icon: '🖥️', sizeGb: 4.2, nCtx: 8192,
-          url: 'https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF/resolve/main/NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q3_K_XL.gguf' },
+          url: 'https://huggingface.co/grumd0/Nemotron-3.5-Bolt-E4B-Heretic-GGUF/resolve/main/Nemotron-3.5-Bolt-E4B-Heretic-UD-Q3_K_XL.gguf' },
         { id: 'on-device/nemotron-bolt-e2b', name: 'Nemotron Bolt E2B', icon: '🖥️', sizeGb: 3.4, nCtx: 8192,
-          url: 'https://huggingface.co/mradermacher/NVIDIA-Nemotron-3.5-Bolt-E2B-BF16-i1-GGUF/resolve/main/NVIDIA-Nemotron-3.5-Bolt-E2B-BF16.i1-Q4_K_M.gguf' },
+          url: 'https://huggingface.co/mradermacher/NVIDIA-Nemotron-3.5-Bolt-E2B-Abliterated-i1-GGUF/resolve/main/NVIDIA-Nemotron-3.5-Bolt-E2B-Abliterated.i1-Q4_K_M.gguf' },
     ],
     phone: [
         { id: 'on-device/lfm3-1.7b', name: 'LFM3 1.7B', icon: '📱', sizeGb: 1.1, nCtx: 8192,
-          url: 'https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-QAD-Q4_0.gguf' },
+          url: 'https://huggingface.co/AtomicChat/LFM3-1.7B-Uncensored-GGUF/resolve/main/LFM3-1.7B-Uncensored-AD-Q4_K_M.gguf' },
         { id: 'on-device/qwen3.5-2b', name: 'Qwen3.5 2B', icon: '📱', sizeGb: 1.3, nCtx: 8192,
-          url: 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf' },
+          url: 'https://huggingface.co/darrellbest/Qwen3.5-2B-Heretic-GGUF/resolve/main/Qwen3.5-2B-Heretic-Q4_K_M.gguf' },
         { id: 'on-device/gemma-3-1b', name: 'Gemma 3 1B', icon: '📱', sizeGb: 0.8, nCtx: 8192,
-          url: 'https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf' },
+          url: 'https://huggingface.co/mlabonne/gemma-3-1b-it-abliterated-v2-GGUF/resolve/main/gemma-3-1b-it-abliterated-v2.q4_k_m.gguf' },
     ]
 };
 // An iPad calls itself a Mac, but no Mac has a touch screen.
@@ -21340,6 +21343,13 @@ const ON_DEVICE_MODELS = ON_DEVICE_MODELS_BY_DEVICE[IS_PHONE_OR_TABLET ? 'phone'
 const RETIRED_ON_DEVICE_FILES = [
     'tencent_Hunyuan-1.8B-Instruct-Q4_K_M.gguf',
     'Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
+    // The standard, censored versions of the models above.
+    'Qwen3.5-4B-Q4_K_M.gguf',
+    'NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q3_K_XL.gguf',
+    'NVIDIA-Nemotron-3.5-Bolt-E2B-BF16.i1-Q4_K_M.gguf',
+    'LFM3-1.7B-QAD-Q4_0.gguf',
+    'Qwen3.5-2B-Q4_K_M.gguf',
+    'gemma-3-1b-it-Q4_K_M.gguf',
 ];
 // The longest reply asked of an on-device model; the history is trimmed so
 // that this much room is always left in its context.
@@ -21842,8 +21852,22 @@ const OnDeviceAI = (() => {
         return new DOMException('The on-device reply was stopped.', 'AbortError');
     }
 
+    // Turning thinking off in the chat template is not enough for every model:
+    // the uncensored LFM3 still opened one reply in four with "<think>We need
+    // to write…" and spent the whole reply on it. A model that has a single
+    // token for the tag is therefore kept from ever writing it.
+    async function withoutThinking(llm) {
+        try {
+            const tokens = Array.from(await llm.tokenize('<think>', true));
+            return tokens.length === 1 ? { logit_bias: [[tokens[0], false]] } : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
     async function generate(model, request, signal, onStatus, send) {
         const llm = await ensureLoaded(model, onStatus, signal);
+        const noThinking = await withoutThinking(llm);
         if (signal?.aborted) throw abortError();
         const stream = await llm.createChatCompletion({
             messages: fitMessages(request.messages || [], model.nCtx),
@@ -21854,6 +21878,7 @@ const OnDeviceAI = (() => {
             penalty_last_n: 256,
             max_tokens: ON_DEVICE_MAX_REPLY_TOKENS,
             chat_template_kwargs: { enable_thinking: false },
+            ...noThinking,
             stream: true,
             abortSignal: signal || undefined
         });
@@ -41110,7 +41135,7 @@ No one else, including the developer, can access your characters or conversation
         <li><strong>Opacity Sliders:</strong> Controls the transparency of the User and AI chat bubbles independently.</li>
         <li><strong>Blur Filter:</strong> Applies a "frosted glass" blur effect to the chat bubbles, making them more or less translucent.</li>
         <li><strong>Character Avatar Size:</strong> Changes the size of the Character's avatar displayed next to their messages.</li>
-        <li><strong>AI Model:</strong> A dropdown menu to select the specific AI model you want to use for the chat responses. The models under <em>On this device</em> are free and private: they run inside your browser, with no API key, and nothing you write leaves your device. Phones and computers are each offered three models that suit them. The first reply downloads the model once (about 1 GB on phones 📱, 3–4 GB on computers 🖥️) and a ✓ marks the ones you have; App Settings lists them for deleting. They are far smaller than online models, so expect simpler replies. Chrome runs them fastest. They need the online app; a copy opened from a file cannot run them.
+        <li><strong>AI Model:</strong> A dropdown menu to select the specific AI model you want to use for the chat responses. The models under <em>On this device</em> are free and private: they run inside your browser, with no API key, and nothing you write leaves your device. Phones and computers are each offered three models that suit them. They are uncensored versions, so they rarely refuse a scene. The first reply downloads the model once (about 1 GB on phones 📱, 3–4 GB on computers 🖥️) and a ✓ marks the ones you have; App Settings lists them for deleting. They are far smaller than online models, so expect simpler replies. Chrome runs them fastest. They need the online app; a copy opened from a file cannot run them.
         </li>
 <li>
     <strong>Temperature (AI Creativity):</strong> This slider controls the randomness of the AI. Unlike other settings, Temperature is respected by almost all models (including free ones) and is the most important tool for changing the AI's "feel."
