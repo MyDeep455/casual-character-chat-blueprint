@@ -21052,8 +21052,9 @@ function setSelectValueWithFallback(select, candidates) {
     if (!select) return '';
     for (const candidate of candidates) {
         if (!candidate) continue;
-        select.value = candidate;
-        if (select.value === candidate) return select.value;
+        const wanted = modelIdForThisDevice(candidate);
+        select.value = wanted;
+        if (select.value === wanted) return select.value;
     }
     if (select.options.length > 0) select.selectedIndex = 0;
     return select.value;
@@ -21305,18 +21306,40 @@ function mergeContinuationText(originalText, continuationText) {
 // Free models that run inside the browser itself with wllama (llama.cpp built
 // for WebAssembly, using WebGPU where the browser has it). Each one is
 // downloaded once from Hugging Face into the browser's private file storage
-// (OPFS) and chats never leave the device. wllama keeps the whole model in a
-// memory that is capped at 4 GB, so 7-8B models cannot load even at Q3 - that
-// is why the largest one here is 4B.
-const WLLAMA_CDN = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/';
+// (OPFS) and chats never leave the device.
+//
+// Phones and computers are offered different ones. A computer list entry has to
+// run in 4 GB of graphics memory, context included. A phone keeps to about
+// 1.3 GB, because a browser tab that asks for more is simply closed there.
+const WLLAMA_CDN = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/';
 const ON_DEVICE_MODEL_PREFIX = 'on-device/';
-const ON_DEVICE_MODELS = [
-    { id: 'on-device/gemma-3-1b', name: 'Gemma 3 1B', icon: '📱', sizeGb: 0.8, nCtx: 8192,
-      url: 'https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf' },
-    { id: 'on-device/hunyuan-1.8b', name: 'Hunyuan 1.8B', icon: '📱', sizeGb: 1.1, nCtx: 8192,
-      url: 'https://huggingface.co/bartowski/tencent_Hunyuan-1.8B-Instruct-GGUF/resolve/main/tencent_Hunyuan-1.8B-Instruct-Q4_K_M.gguf' },
-    { id: 'on-device/qwen3-4b', name: 'Qwen3 4B', icon: '🖥️', sizeGb: 2.5, nCtx: 6144,
-      url: 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf' },
+const ON_DEVICE_MODELS_BY_DEVICE = {
+    computer: [
+        { id: 'on-device/qwen3.5-4b', name: 'Qwen3.5 4B', icon: '🖥️', sizeGb: 2.7, nCtx: 8192,
+          url: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf' },
+        { id: 'on-device/nemotron-bolt-e4b', name: 'Nemotron Bolt E4B', icon: '🖥️', sizeGb: 4.2, nCtx: 8192,
+          url: 'https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF/resolve/main/NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q3_K_XL.gguf' },
+        { id: 'on-device/nemotron-bolt-e2b', name: 'Nemotron Bolt E2B', icon: '🖥️', sizeGb: 3.4, nCtx: 8192,
+          url: 'https://huggingface.co/mradermacher/NVIDIA-Nemotron-3.5-Bolt-E2B-BF16-i1-GGUF/resolve/main/NVIDIA-Nemotron-3.5-Bolt-E2B-BF16.i1-Q4_K_M.gguf' },
+    ],
+    phone: [
+        { id: 'on-device/lfm3-1.7b', name: 'LFM3 1.7B', icon: '📱', sizeGb: 1.1, nCtx: 8192,
+          url: 'https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-QAD-Q4_0.gguf' },
+        { id: 'on-device/qwen3.5-2b', name: 'Qwen3.5 2B', icon: '📱', sizeGb: 1.3, nCtx: 8192,
+          url: 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf' },
+        { id: 'on-device/gemma-3-1b', name: 'Gemma 3 1B', icon: '📱', sizeGb: 0.8, nCtx: 8192,
+          url: 'https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf' },
+    ]
+};
+// An iPad calls itself a Mac, but no Mac has a touch screen.
+const IS_PHONE_OR_TABLET = typeof navigator !== 'undefined' && (
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+    || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1));
+const ON_DEVICE_MODELS = ON_DEVICE_MODELS_BY_DEVICE[IS_PHONE_OR_TABLET ? 'phone' : 'computer'];
+// Files of models offered in earlier versions, deleted wherever they are found.
+const RETIRED_ON_DEVICE_FILES = [
+    'tencent_Hunyuan-1.8B-Instruct-Q4_K_M.gguf',
+    'Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
 ];
 // The longest reply asked of an on-device model; the history is trimmed so
 // that this much room is always left in its context.
@@ -21326,11 +21349,22 @@ function isOnDeviceModelId(id) {
     return typeof id === 'string' && id.startsWith(ON_DEVICE_MODEL_PREFIX);
 }
 
+// Looks in both lists: prompts written for the phone models must survive an
+// import on the computer, and the other way round.
 function getOnDeviceModel(id) {
-    return ON_DEVICE_MODELS.find(m => m.id === id) || null;
+    return Object.values(ON_DEVICE_MODELS_BY_DEVICE).flat().find(m => m.id === id) || null;
 }
 
-// 📱 runs on phones too, 🖥️ needs a computer. ✓ means already downloaded.
+// A saved choice this device does not offer - a model that has been replaced
+// since, or one picked on the other kind of device - becomes this device's
+// first on-device model. It must never fall back to an online one: whoever
+// chose an on-device model expects the chat to stay on the device.
+function modelIdForThisDevice(id) {
+    if (!isOnDeviceModelId(id) || ON_DEVICE_MODELS.some(m => m.id === id)) return id;
+    return ON_DEVICE_MODELS[0].id;
+}
+
+// ✓ means already downloaded.
 function onDeviceModelLabel(model, downloaded) {
     return `${model.icon} ${model.name} · free · ${downloaded ? '✓' : model.sizeGb + ' GB'}`;
 }
@@ -21701,7 +21735,10 @@ const OnDeviceAI = (() => {
         try {
             const { CacheManager } = await lib();
             const entries = await new CacheManager().list();
-            return entries.filter(e => e.size > 0 && e.size === e.metadata?.originalSize).map(e => e.name);
+            // A file is downloaded in parts, so an interrupted one can already have
+            // its full size; `contiguous` then says how much of it is really there.
+            return entries.filter(e => e.size > 0 && e.size === e.metadata?.originalSize
+                && (e.metadata.contiguous === undefined || e.metadata.contiguous === e.size)).map(e => e.name);
         } catch (_) {
             return [];
         }
@@ -21722,6 +21759,18 @@ const OnDeviceAI = (() => {
         if (engineModelId === id) await unload();
         const { CacheManager } = await lib();
         await new CacheManager().deleteMany(e => e.name.endsWith('_' + fileNameOf(model)));
+    }
+
+    // Files of models that are no longer offered would otherwise stay on the
+    // device for good, with nothing left in the app to delete them.
+    let retiredRemoved = false;
+    async function removeRetired() {
+        if (retiredRemoved) return;
+        retiredRemoved = true;
+        try {
+            const { CacheManager } = await lib();
+            await new CacheManager().deleteMany(e => RETIRED_ON_DEVICE_FILES.some(file => e.name.endsWith('_' + file)));
+        } catch (_) { /* tried again the next time the app starts */ }
     }
 
     async function unload() {
@@ -21878,11 +21927,12 @@ const OnDeviceAI = (() => {
         return `On-device model failed: ${text}`;
     }
 
-    return { fetch: fetchReply, downloadedIds, remove, unload };
+    return { fetch: fetchReply, downloadedIds, remove, removeRetired, unload };
 })();
 
 // Adds a ✓ to the on-device models already downloaded, in every model list.
 async function refreshOnDeviceModelLabels() {
+    await OnDeviceAI.removeRetired();
     const ids = await OnDeviceAI.downloadedIds();
     document.querySelectorAll('option[data-on-device]').forEach(option => {
         const model = getOnDeviceModel(option.value);
@@ -23662,8 +23712,8 @@ async function resetAppSettings() {
                 if (!replyOptionsEnabled) cancelReplyOptions();
                 break;
             case 'suggestionModelId':
-                suggestionModelId = value || null;
-                if (suggestionModelSelect) suggestionModelSelect.value = value || '';
+                suggestionModelId = modelIdForThisDevice(value) || null;
+                if (suggestionModelSelect) suggestionModelSelect.value = suggestionModelId || '';
                 break;
             case 'blur':
                 blurValue.textContent = `${value}px`;
@@ -41060,7 +41110,7 @@ No one else, including the developer, can access your characters or conversation
         <li><strong>Opacity Sliders:</strong> Controls the transparency of the User and AI chat bubbles independently.</li>
         <li><strong>Blur Filter:</strong> Applies a "frosted glass" blur effect to the chat bubbles, making them more or less translucent.</li>
         <li><strong>Character Avatar Size:</strong> Changes the size of the Character's avatar displayed next to their messages.</li>
-        <li><strong>AI Model:</strong> A dropdown menu to select the specific AI model you want to use for the chat responses. The models under <em>On this device</em> are free and private: they run inside your browser, with no API key, and nothing you write leaves your device. The first reply downloads the model once (0.8–2.5 GB; 📱 suits phones too, 🖥️ needs a computer) and a ✓ marks the ones you have; App Settings lists them for deleting. They are far smaller than online models, so expect simpler replies. Chrome runs them fastest. They need the online app; a copy opened from a file cannot run them.
+        <li><strong>AI Model:</strong> A dropdown menu to select the specific AI model you want to use for the chat responses. The models under <em>On this device</em> are free and private: they run inside your browser, with no API key, and nothing you write leaves your device. Phones and computers are each offered three models that suit them. The first reply downloads the model once (about 1 GB on phones 📱, 3–4 GB on computers 🖥️) and a ✓ marks the ones you have; App Settings lists them for deleting. They are far smaller than online models, so expect simpler replies. Chrome runs them fastest. They need the online app; a copy opened from a file cannot run them.
         </li>
 <li>
     <strong>Temperature (AI Creativity):</strong> This slider controls the randomness of the AI. Unlike other settings, Temperature is respected by almost all models (including free ones) and is the most important tool for changing the AI's "feel."
