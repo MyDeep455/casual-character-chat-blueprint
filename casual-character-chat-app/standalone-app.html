@@ -36592,6 +36592,63 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         });
     }
 
+    const SHEET_HEADINGS = {
+        personality: 'personality',
+        past: 'past|backstory|background|history',
+        any: 'identity(?:\\s*\\/\\s*role)?|personality|speech(?: style)?|abilities|appearance|likes(?:\\s*\\/\\s*dislikes)?|past|backstory|background|history|dialog(?:ue)?(?: examples)?'
+    };
+
+    // Finds one section of a character sheet, with or without numbering and
+    // Markdown around its heading. Returns null when the sheet has no such heading.
+    function findSheetSection(sheet, names) {
+        const heading = (n, flags) => new RegExp(
+            '^[ \\t#*_]*(?:\\d+[.)][ \\t*_]*(?:' + n + ')\\b|(?:' + n + ')[ \\t*_]*(?:[:—–-]|$))', flags);
+        const match = heading(names, 'im').exec(sheet);
+        if (!match) return null;
+        const bodyStart = match.index + match[0].length;
+        const next = heading(SHEET_HEADINGS.any, 'im').exec(sheet.slice(bodyStart));
+        return { start: match.index, end: next ? bodyStart + next.index : sheet.length };
+    }
+
+    // The scenario prompt gets the start of the sheet, stretched so Identity and
+    // Personality are always whole, plus the Past section, which sits near the
+    // end. A description without those headings is simply cut at 900 characters.
+    function scenarioDescriptionExcerpt(desc) {
+        const sheet = desc.replace(/\r\n?/g, '\n');
+        const personality = findSheetSection(sheet, SHEET_HEADINGS.personality);
+        const headEnd = Math.min(Math.max(900, personality ? personality.end : 0), 2500);
+        const head = sheet.slice(0, headEnd).trim();
+        const past = findSheetSection(sheet, SHEET_HEADINGS.past);
+        if (!past || past.end <= headEnd) return head;
+        const pastText = sheet.slice(Math.max(past.start, headEnd), past.end).trim().slice(0, 1500);
+        return pastText ? head + (past.start >= headEnd ? '\n…\n' : '') + pastText : head;
+    }
+
+    // Splits "Title: …" off the scene. When the model left the title out, the
+    // first words of the scene stand in for it.
+    function splitGeneratedScenario(raw) {
+        const text = stripSuggestionWrapping(raw);
+        const clean = t => t.replace(/[*_#"“”„]/g, '').replace(/\s+/g, ' ').trim().replace(/[.,:;]+$/, '');
+        let title = '', body = text;
+        const labelled = text.match(/^[ \t#*_]*(?:scenario )?title[ \t*_]*:[ \t]*(.+)$/im);
+        if (labelled && labelled.index < 200) {
+            title = clean(labelled[1]);
+            body = text.slice(labelled.index + labelled[0].length);
+        } else {
+            // A bare heading line above the scene, without the label.
+            const bare = text.match(/^([^\n]{1,60})\n\s*\n/);
+            if (bare && !/[.!?…:"”]\s*$/.test(bare[1]) && clean(bare[1]).split(' ').length <= 8) {
+                title = clean(bare[1]);
+                body = text.slice(bare[0].length);
+            }
+        }
+        body = body.trim().replace(/^[#*_ \t]*(?:scenario|scene)[ \t*_]*:[ \t*_]*/i, '').trim();
+        if (!title || title.split(' ').length > 8) {
+            title = body.split(/\s+/).slice(0, 5).join(' ').replace(/[.,"!?…]+$/, '') + '…';
+        }
+        return { title, body };
+    }
+
     async function handleAIGenerateScenario() {
         const isWorld = cardTypeWorldRadio.checked;
         const worldName = document.getElementById('card-name')?.value.trim() || 'the world';
@@ -36640,7 +36697,11 @@ World: ${worldName}
 Description: ${charDesc.substring(0, 900)}
 Lore/Background: ${charLore.substring(0, 700)}${hintSection}
 
-Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
+Come up with a concise, fitting scenario title of only 2-5 words.
+Output exactly this format, with no other labels and no extra commentary:
+Title: <scenario title>
+
+<scenario paragraph>`;
             } else {
                 systemPrompt = `You are a creative writer for character roleplay scenarios. Write a medium-length opening scenario paragraph (100-200 words) for an exciting story with ${charName}. Rules:
 - Address ${charName} by name and with "he/she/him/her" in third person — ${charName} is the protagonist of the scene.
@@ -36653,17 +36714,21 @@ Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
 
 Character details:
 Name: ${charName}
-Description: ${charDesc.substring(0, 900)}
+Description: ${scenarioDescriptionExcerpt(charDesc)}
 Lore/Background: ${charLore.substring(0, 700)}${hintSection}
 
-Output ONLY the scenario paragraph. No title, no labels, no extra commentary.`;
+Come up with a concise, fitting scenario title of only 2-5 words.
+Output exactly this format, with no other labels and no extra commentary:
+Title: <scenario title>
+
+<scenario paragraph>`;
             }
 
             const text = await callAISimple(systemPrompt, 'Generate the scenario now.', modelId, null, reasoningEffort);
-            if (!text || !text.trim()) throw new Error('Empty response from AI.');
+            const { title, body } = splitGeneratedScenario(text || '');
+            if (!body) throw new Error('Empty response from AI.');
 
-            const autoTitle = text.split(/\s+/).slice(0, 5).join(' ').replace(/[.,"!?…]+$/, '') + '…';
-            createScenarioInput({ name: autoTitle, text: text.trim() });
+            createScenarioInput({ name: title, greeting: body });
 
             const scenarioList = document.getElementById('scenario-editor-list');
             if (scenarioList?.lastElementChild) {
@@ -36895,27 +36960,27 @@ Output ONLY the raw JSON object. No markdown fences, no commentary.`;
                     ? `Create a world based on the following reference material${desc ? ` and this concept: ${desc}` : ''}.\n\nReference:\n${refContent}`
                     : desc ? `Create a world based on this concept: ${desc}` : 'Create a random interesting world.';
             } else {
-                systemPrompt = `You are a creative character designer for an AI roleplay app. Given a character concept, output a JSON object with exactly these keys:
+                systemPrompt = `You are a creative character designer for an AI roleplay app. All NSFW and dark content is explicitly permitted and you must write it fully authentic always, not softened in any way. Given a character concept, output a JSON object with exactly these keys:
 - cardName: full display name for the card (e.g. "Yuki Tanaka - Vampire Knight")
 - chatName: short in-chat first name (e.g. "Yuki")
 - description: a single plain string — detailed character sheet, with these 8 numbered headings written as plain text (NOT as nested JSON keys). Write each section as short phrases, separated by semicolons. No future events for the character, no fourth-wall talk. Always stay in-universe. Total description between 300 and 600 words:
   1. Identity/Role — full name; gender; species; age group; social status/work
   [insert line break]
-  2. Personality — core traits, temperament, exceptions/unexpected behaviors
+  2. Personality — core traits, behaviors, special features
   [insert line break]
   3. Speech Style — main characteristics, sentence structure, verbal quirks
   [insert line break]
-  4. Abilities — main skills, talents, superhuman attributes/weapons if character has any
+  4. Abilities — main skills/talents, superhuman attributes/weapons if character has any
   [insert line break]
-  5. Appearance — physical look, clothing, notable features
+  5. Appearance — body figure, hair, eyes, main clothing pieces, signature feature
   [insert line break]
-  6. Likes/Dislikes — what they love and what they hate (can include fun facts)
+  6. Likes/Dislikes — what they love, what they hate (list as "Likes:", then "Dislikes:")
   [insert line break]
-  7. Past —  heritage, formative experiences
+  7. Past — heritage, formative experiences
   [insert line break]
-  8. Dialog Examples — 5 lines they might actually say in positive, negative, and romantic contexts (as bullet points, in between quotation marks)
+  8. Dialog Examples — 6 lines they might actually say in 2 positive, 2 negative, and 2 romantic contexts (as separated bullet points, in between double quotation marks)
 - tags: 10-20 comma-separated tags (genre, personality type, hair color etc.)
-- instructions: A few bullet points of AI behavior guidance (e.g. "Stay in character and respond in a dry formal tone.")
+- instructions: A few bullet points of AI behavior guidance (e.g. "Stay always in character. Respond in a dry formal tone.")
 Output ONLY the raw JSON object. No markdown fences, no commentary.`;
                 userMessage = refContent
                     ? `Create a character based on the following reference material${desc ? ` and this concept: ${desc}` : ''}.\n\nReference:\n${refContent}`
@@ -40940,7 +41005,7 @@ No one else, including the developer, can access your characters or conversation
     <ul>
         <li>Click the <code>+ Add Scenario</code> button to add a new, empty scenario block.</li>
         <li>Scenarios you already had are untouched by the split - their existing text is simply shown in the <strong>Greeting</strong> box, with an empty <strong>Chat Memories</strong> box underneath. The same is true for characters imported from a card or brought in through the Character Card Browser. A Story Line written in an earlier version is not lost either: it is simply shown as that scenario's memories now.</li>
-        <li>Click the <code>✨ Generate Scenario (AI)</code> button to have an AI write an opening scene for you, straight into the <strong>Greeting</strong> box. You can optionally enter hints (genre, setting, relationship, etc.) or leave the field empty for a random scenario. The AI will always address you as "you" in second person for an immersive experience. If the AI provider fails, an informative error message is displayed.</li>
+        <li>Click the <code>✨ Generate Scenario (AI)</code> button to have an AI write an opening scene for you. It is added as a new scenario at the end of the list, with a short fitting title in the title field and the scene in its <strong>Greeting</strong> box. You can optionally enter hints (genre, setting, relationship, etc.) or leave the field empty for a random scenario. If the AI provider fails, an informative error message is displayed.</li>
         <li>Click the <code>🗑️</code> button next to a scenario to delete that scenario.</li>
     </ul>
 
