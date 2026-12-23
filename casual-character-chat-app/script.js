@@ -16345,7 +16345,7 @@ Output ONLY the raw JSON object. No markdown fences, no commentary.`;
   [insert line break]
   7. Past — heritage, formative experiences
   [insert line break]
-  8. Dialog Examples — 6 lines they might actually say in 2 positive, 2 negative, and 2 romantic contexts (as separated bullet points, in between double quotation marks)
+  8. Dialog Examples — 6 lines they might actually say in 2 neutral, 2 positive, and 2 negative contexts (as separated bullet points, in between double quotation marks)
 - tags: 10-20 comma-separated tags (genre, personality type, hair color etc.)
 - instructions: A few bullet points of AI behavior guidance (e.g. "Stay always in character. Respond in a dry formal tone.")
 Output ONLY the raw JSON object. No markdown fences, no commentary.`;
