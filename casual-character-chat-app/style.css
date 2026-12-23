@@ -2439,10 +2439,6 @@ max-height: 27em;
     flex-shrink: 0;
 }
 
-.chat-memories-actions {
-    display: none;
-}
-
 .chat-memories-info {
     text-align: center;
 }
@@ -3181,7 +3177,6 @@ max-height: 27em;
 }
 
 
-.participant-option-btn .edit-persona-btn,
 .participant-option-btn .delete-persona-btn {
     background: transparent;
     border: 1px solid rgba(255, 255, 255, 0.15);
@@ -3197,14 +3192,6 @@ max-height: 27em;
     align-items: center;
     justify-content: center;
     padding: 0;
-}
-
-.participant-option-btn .edit-persona-btn:hover {
-    background-color: rgba(88, 101, 242, 0.9);
-    border-color: rgba(140, 150, 255, 0.5);
-    color: #fff;
-    transform: scale(1.08);
-    box-shadow: 0 2px 8px rgba(88, 101, 242, 0.35);
 }
 
 .participant-option-btn .delete-persona-btn:hover {
@@ -4504,7 +4491,6 @@ hr.settings-separator {
 .delete-model-btn svg,
 .persona-list-entry .edit-persona-icon svg,
 .persona-list-entry .delete-persona-btn svg,
-.participant-option-btn .edit-persona-btn svg,
 .participant-option-btn .delete-persona-btn svg {
     display: block;
     width: 14px;
@@ -4572,11 +4558,6 @@ hr.settings-separator {
      field on one layer, which is what makes them move as a unit. */
 }
 
-
-
-.model-entry-header .model-entry-inputs {
-    flex-grow: 1;
-}
 
 .global-prompts-container {
     margin-top: 9px;
@@ -5259,9 +5240,6 @@ body.image-gen-off .generate-image-btn {
 }
 .custom-alert-modal .secondary-btn {
     background-color: #525860;
-}
-.custom-alert-modal .violet-btn {
-    background-color: rgba(129, 83, 255, 0.90);
 }
 
 .custom-alert-modal button:hover {
@@ -7458,7 +7436,6 @@ body.image-gen-off .generate-image-btn {
 }
 .music-track-btn:hover:not(:disabled) { opacity: 1; background: rgba(255,255,255,0.12); }
 .music-track-btn:disabled { opacity: 0.15; cursor: default; }
-.music-track-remove:hover:not(:disabled) { color: #fca5a5; }
 .music-add-row {
     display: flex;
     gap: 6px;

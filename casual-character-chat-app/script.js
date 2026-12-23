@@ -429,7 +429,6 @@ function setSelectValueWithFallback(select, candidates) {
 
 
 
-const APP_VERSION = 1.0;
 
 
 
@@ -538,6 +537,24 @@ function getLocalReasoningRequestConfig(targetApiUrl, reasoningEffort) {
         return thinking ? {} : { think: false };
     }
     return { chat_template_kwargs: { enable_thinking: thinking } };
+}
+
+// The context length and sampling Ollama reads from "options". Hosted providers do
+// not know the field, and some refuse a request that has it.
+function getLocalOptions(targetApiUrl, modelSettings, extra = {}) {
+    if (!isLocalProviderUrl(targetApiUrl)) return {};
+    return { options: { num_ctx: modelSettings?.numCtx || 131072, ...extra } };
+}
+
+// No key goes to a server on this machine or home network: it needs none, and the
+// header alone can make the browser block the request.
+function getProviderHeaders(targetApiUrl, apiKey) {
+    const headers = { 'Content-Type': 'application/json' };
+    let hostname = '';
+    try { hostname = new URL(targetApiUrl).hostname; } catch (_) {}
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\..*|10\..*|172\.(1[6-9]|2[0-9]|3[01])\..*)$/i.test(hostname);
+    if (!isLocal && apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    return headers;
 }
 
 function getReasoningRequestConfig(targetApiUrl, reasoningEffort = 'auto', model = '') {
@@ -792,8 +809,11 @@ async function providerFetch(url, init, modelId, onStatus = null) {
     if (!prepared.textOnlyInit || response.ok || response.status === 429) return response;
     const refusal = await response.text().catch(() => '');
     console.warn('The local model refused the picture(s); sending the text only.', refusal);
-    showChatToast('🖼️ This model cannot see pictures. The message was sent as text only.');
-    return fetch(url, prepared.textOnlyInit);
+    const textOnly = await fetch(url, prepared.textOnlyInit);
+    // When the text alone fails too, the pictures were not the reason, and the
+    // error it comes back with is the one worth showing.
+    if (textOnly.ok) showChatToast('🖼️ This model cannot see pictures. The message was sent as text only.');
+    return textOnly;
 }
 
 // --- Pictures in messages -----------------------------------------------------
@@ -1055,7 +1075,9 @@ async function modelImageUrl(url, signal) {
         }
     } catch (err) {
         if (err?.name === 'AbortError') throw err;
-        // A link the browser may not read (CORS) goes as it is; the server may reach it.
+        // A link the browser may not read (CORS) goes as it is; the server may
+        // reach it. Not kept, so a passing network failure is tried again.
+        return url;
     }
     if (modelImageCache.size >= 40) modelImageCache.delete(modelImageCache.keys().next().value);
     modelImageCache.set(url, result);
@@ -1314,7 +1336,7 @@ const OnDeviceAI = (() => {
 
     function describeError(error, model) {
         const text = String(error?.message || error || '');
-        if (/memory|allocat|OOM/i.test(text)) {
+        if (/memory|allocat|\bOOM\b/i.test(text)) {
             return `${model?.name || 'This model'} needs more memory than this device can give it. Try a smaller on-device model.`;
         }
         if (error?.type === 'download_error' || /fetch|network|download/i.test(text)) {
@@ -1571,7 +1593,6 @@ const defaultSettings = {
     const chatSessionListDiv = document.getElementById('chat-session-list');
     const startNewChatBtn = document.getElementById('start-new-chat-btn');
     const newChatGroupBtn = document.getElementById('new-chat-group-btn');
-    const chatListGroupActions = document.getElementById('chat-list-group-actions');
     const chatGroupBar = document.getElementById('chat-group-bar');
     const chatGroupBarName = document.getElementById('chat-group-bar-name');
     const exitChatGroupBtn = document.getElementById('exit-chat-group-btn');
@@ -1587,7 +1608,6 @@ const defaultSettings = {
     const editingCharField = document.getElementById('editing-char-id');
     const characterEditorModalContent = document.getElementById('character-editor-modal-content');
     const chatWindow = document.getElementById('chat-window');
-    const chatForm = document.getElementById('chat-form');
     const groupCharDropdown      = document.getElementById('group-char-dropdown');
     const groupCharBubble        = document.getElementById('group-char-bubble');
     const groupCharBubbleName    = document.getElementById('group-char-bubble-name');
@@ -1691,7 +1711,6 @@ const defaultSettings = {
     const participantIconList = document.getElementById('participant-icon-list');
     const participantSelectionModal = document.getElementById('participant-selection-modal');
     const participantSelectionList = document.getElementById('participant-selection-list');
-    const cancelParticipantSelectionBtn = document.getElementById('cancel-participant-selection-btn');
     const participantSearchInput = document.getElementById('participant-search-input');
     const participantSelectAll = document.getElementById('participant-select-all');
     const personaSearchInput = document.getElementById('persona-search-input');
@@ -1980,6 +1999,7 @@ function showCustomPrompt(message, defaultValue = '') {
         okButton.addEventListener('click', confirm);
         cancelButton.addEventListener('click', cancel);
         input.addEventListener('keydown', (e) => {
+            if (e.isComposing) return;
             if (e.key === 'Enter') confirm();
             if (e.key === 'Escape') cancel();
         });
@@ -2405,18 +2425,20 @@ function convertExternalCardToCCC(externalCard, imageBlob = null) {
   // each can be switched off without losing it. Lore that came as plain text
   // is one more book beside them.
   const cardLoreBooks = [];
+  const notTagline = (p) => p && p !== tagline;
   if (!useKeyword) {
-    const notTagline = (p) => p && p !== tagline;
     cardLore.books.forEach((b, index) => {
       const text = b.pieces.filter(notTagline).join("\n\n").trim();
       if (!text) return;
       const fallbackName = cardLore.books.length > 1 ? `Lorebook ${index + 1}` : "";
       cardLoreBooks.push({ name: b.name || fallbackName, text: text, enabled: true });
     });
-    const looseText = cardLore.loose.filter(notTagline).join("\n\n").trim();
-    if (looseText) {
-      cardLoreBooks.push({ name: cardLoreBooks.length > 0 ? "Background" : "", text: looseText, enabled: true });
-    }
+  }
+  // Kept for a keyword-triggered card as well: it is not sent there, but the
+  // text is in the editor instead of lost.
+  const looseText = cardLore.loose.filter(notTagline).join("\n\n").trim();
+  if (looseText) {
+    cardLoreBooks.push({ name: cardLoreBooks.length > 0 ? "Background" : "", text: looseText, enabled: true });
   }
   const allLore = joinLoreBooks(cardLoreBooks);
 
@@ -2580,7 +2602,8 @@ function smartObjectFitAll(selector) {
 
 
 function applyCharPlaceholder(s, charName) {
-  return (s || '').replace(/{{\s*char\s*}}/g, charName);
+  // A function, because a "$" in a replacement string has a meaning of its own.
+  return (s || '').replace(/{{\s*char\s*}}/gi, () => charName);
 }
 
 
@@ -2588,7 +2611,7 @@ function applyCharPlaceholder(s, charName) {
 function applyUserPlaceholder(s, persona) {
     const userName = persona ? (persona.chatName || persona.name) : '';
     if (userName) {
-        return (s || '').replace(/{{\s*user\s*}}/g, userName);
+        return (s || '').replace(/{{\s*user\s*}}/gi, () => userName);
     }
     return s || '';
 }
@@ -2640,10 +2663,10 @@ const REGENERATE_NO_RESPONSE_NOTICE = `AI Model did not respond to the request. 
 • Re-enter your default API key (or model-specific API key) in the app settings by copy & paste to ensure that it's correct.
 • Check the request limits per minute/per day of the provider you're using, especially in free plans. Connection fails when limits are exceeded.
 • Try sending a message again later in case the model is overloaded. Also, use other AI models to see if the AI model itself was the problem.
-• In some cases your API provider might have a temporary problem. Try another provider/API key to see if your priveder was the problem.
+• In some cases your API provider might have a temporary problem. Try another provider/API key to see if your provider was the problem.
 • Check the FAQ section (help button on main screen) for further details to this error.`;
 
-const CONTINUE_NO_RESPONSE_NOTICE = REGENERATE_NO_RESPONSE_NOTICE.replace('your priveder was', 'your provider was');
+const CONTINUE_NO_RESPONSE_NOTICE = REGENERATE_NO_RESPONSE_NOTICE;
 
 function isChatNoticeVariant(variant) {
     if (!variant) return false;
@@ -2793,6 +2816,37 @@ function describeProviderError(error) {
     return detail.length > 300 ? detail.slice(0, 297) + '…' : detail;
 }
 
+// An error that remembers the HTTP status, or the code inside a streamed answer.
+function requestError(text, status) {
+    const error = new Error(text);
+    const code = Number(status) || 0;
+    if (code >= 400 && code < 600) error.status = code;
+    return error;
+}
+
+// What the chat shows for a failed request. The status says what the user can do
+// about it; `fallback` is for errors that carry none.
+function chatErrorNotice(error, fallback) {
+    const status = error?.status || 0;
+    let text = fallback;
+    if (isConnectionFailure(error)) {
+        text = "Could not connect to the AI provider. Please check your internet connection and the API URL of this model, then try again.";
+    } else if (status === 401) {
+        text = "The AI provider did not accept the API key. Please check your API key (or the key of this model) in the Global App Settings.";
+    } else if (status === 402) {
+        text = "The AI provider reports that there are not enough credits for this request. Please add credits there or choose a free AI model.";
+    } else if (status === 403) {
+        text = "The AI provider refused this request. The reason it gave is below; another AI model may work.";
+    } else if (status === 404) {
+        text = "The AI provider does not know this AI model or address. Please check the model ID and the API URL in the Global App Settings.";
+    } else if (status === 429) {
+        text = "The request limit for this API key or AI model has been reached. Please try again later or choose another AI model.";
+    } else if (status >= 500) {
+        text = "The AI provider has a problem on its side right now. Please try again later or choose another AI model.";
+    }
+    return withProviderDetail(text, error);
+}
+
 function withProviderDetail(message, error) {
     const detail = describeProviderError(error);
     return detail ? `${message}\n\nProvider message: ${detail}` : message;
@@ -2825,24 +2879,23 @@ function showBubbleStatus(messageId, text) {
 
 
 
-function closeAppSettingsModal() {
-    const textareas = appSettingsModal.querySelectorAll('.global-prompts-content textarea');
-    textareas.forEach(textarea => {
-        textarea.style.height = 'auto';
-        textarea.style.overflowY = 'hidden';
-    });
-    appSettingsModalContent.scrollTop = 0;
-    appSettingsModal.classList.add('hidden');
+
+
+
+// "localhost:11434/..." is what people type, but a request needs the scheme.
+function completeApiUrl(value) {
+    const url = value.trim();
+    if (!url || /^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return url;
+    return (isLocalProviderUrl(url) ? 'http://' : 'https://') + url;
 }
-
-
 
 async function saveAppSettings() {
     const models = [];
+    const withoutId = [];
     document.querySelectorAll('.model-entry').forEach(entry => {
         const name = entry.querySelector('.model-name-input').value.trim();
         const id = entry.querySelector('.model-id-input').value.trim();
-        const targetApiUrl = entry.querySelector('.model-target-api-url-input').value.trim(); 
+        const targetApiUrl = completeApiUrl(entry.querySelector('.model-target-api-url-input').value);
         const apiKey = entry.querySelector('.model-api-key-input').value.trim();
         const instructions = entry.querySelector('.model-instructions-input').value.trim();
         const reminder = entry.querySelector('.model-reminder-input').value.trim();
@@ -2850,10 +2903,18 @@ async function saveAppSettings() {
         const numCtxRaw = entry.querySelector('.model-num-ctx-input').value;
         const numCtx = numCtxRaw !== '' ? parseInt(numCtxRaw, 10) : null;
 
-        if (name && id) {
-            models.push({ name, id, targetApiUrl, apiKey, instructions, reminder, narratorReminder, numCtx });
+        if (id) {
+            models.push({ name: name || id, id, targetApiUrl, apiKey, instructions, reminder, narratorReminder, numCtx });
+        } else if (name) {
+            withoutId.push(name);
         }
     });
+
+    // Said before anything is saved, so what was typed is still in the form.
+    if (withoutId.length) {
+        showCustomAlert(`Please enter the technical model ID for "${withoutId[0]}", or delete that model.`);
+        return;
+    }
 
     const newSettings = {
         apiKey: document.getElementById('api-key-input').value.trim(),
@@ -2876,6 +2937,9 @@ async function saveAppSettings() {
 
 
 
+// Whether the user has app settings of their own, as opposed to the defaults.
+let appSettingsWereSaved = false;
+
 async function loadAppSettingsFromDB() {
     const defaultSettings = {
         availableModels: availableModels.map(m => ({ ...m }))
@@ -2891,6 +2955,7 @@ async function loadAppSettingsFromDB() {
         });
 
         appSettings = settingsRecord ? settingsRecord.value : defaultSettings;
+        appSettingsWereSaved = !!settingsRecord;
     } else {
         appSettings = defaultSettings;
     }
@@ -3189,6 +3254,7 @@ async function resetAppSettings() {
     return new Promise((resolve, reject) => {
         transaction.oncomplete = () => resolve();
         transaction.onerror = (event) => reject(event.target.error);
+        transaction.onabort = () => reject(transaction.error);
     });
 }
     
@@ -3410,6 +3476,8 @@ function getOtherSpeakerNames(chat, selfId) {
 }
 
     function handleTextareaEnter(event) {
+    // Enter that confirms a word in a Japanese, Chinese or Korean input method.
+    if (event.isComposing) return;
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         storyBtn.click();
@@ -3426,20 +3494,6 @@ function getOtherSpeakerNames(chat, selfId) {
 
 
 
-function createAvatarWithEffect(imageUrl, size, altText = '') {
-  const container = document.createElement('div');
-  container.className = 'avatar-container';
-  container.style.width = size;
-  container.style.height = size;
-
-  if (imageUrl) {
-    container.style.backgroundImage = cssUrl(imageUrl);
-    container.innerHTML = `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(altText)}" loading="lazy">`;
-  } else {
-    container.innerHTML = `<div class="placeholder-icon">👤</div>`;
-  }
-  return container;
-}
 
 
 
@@ -3723,17 +3777,44 @@ async function saveCharactersToDB() {
     return new Promise((resolve, reject) => {
         transaction.oncomplete = () => resolve();
         transaction.onerror = (event) => reject(event.target.error);
+        transaction.onabort = () => reject(transaction.error);
     });
 }
 
 
 
+// A full disk is reported as an abort of the whole transaction, not as an error
+// of one request. Without an onabort handler the save never answered at all, and
+// everything waiting for it stood still.
+function describeSaveError(error) {
+    return error?.name === 'QuotaExceededError'
+        ? 'The browser storage is full, so the latest changes could not be saved. Export a backup, then delete pictures, chats or characters you no longer need.'
+        : `The latest changes could not be saved: ${error?.message || error || 'unknown storage error'}`;
+}
+
+let saveErrorReportedAt = 0;
+function reportSaveError(error) {
+    console.error('Could not save to the browser storage:', error);
+    // One message turn saves several times; one alert is enough for all of them.
+    if (Date.now() - saveErrorReportedAt < 30000) return;
+    saveErrorReportedAt = Date.now();
+    showErrorAlert(describeSaveError(error));
+}
+
+// Saves no code is waiting for with a handler of its own.
+window.addEventListener('unhandledrejection', event => {
+    if (event.reason?.name === 'QuotaExceededError') reportSaveError(event.reason);
+});
+
 async function saveSingleCharacterToDB(character) {
     if (!db) return;
+    // A reply or a picture can arrive after its character was deleted. Saving it
+    // then would bring the character back on the next start.
+    if (!Object.values(characters).includes(character)) return;
     return new Promise((resolve, reject) => {
         const transaction = db.transaction(['characters'], 'readwrite');
         const store = transaction.objectStore('characters');
-        const request = store.put(character); 
+        store.put(character);
 
         transaction.oncomplete = () => {
             resolve();
@@ -3742,6 +3823,7 @@ async function saveSingleCharacterToDB(character) {
             console.error("Error saving single character:", event.target.error);
             reject(event.target.error);
         };
+        transaction.onabort = () => reject(transaction.error);
     });
 }
 
@@ -3761,6 +3843,7 @@ async function deleteSingleCharacterFromDB(charId) {
             console.error("Error deleting single character:", event.target.error);
             reject(event.target.error);
         };
+        transaction.onabort = () => reject(transaction.error);
     });
 }
 
@@ -3782,6 +3865,7 @@ async function deleteMultipleCharactersFromDB(arrayOfIds) {
             console.error("Error deleting multiple characters:", event.target.error);
             reject(event.target.error);
         };
+        transaction.onabort = () => reject(transaction.error);
     });
 }
 
@@ -3843,6 +3927,7 @@ async function savePersonasToDB() {
     return new Promise((resolve, reject) => {
         transaction.oncomplete = () => resolve();
         transaction.onerror = (event) => reject(event.target.error);
+        transaction.onabort = () => reject(transaction.error);
     });
 }
 
@@ -4253,7 +4338,7 @@ function renderCharacterList(searchTerm = '') {
     archivedCharacterList.innerHTML = ''; 
     favoritesBar.innerHTML = '';
 
-    const lowerCaseSearchTerm = searchTerm.toLowerCase();
+
     const allSortedCharacters = Object.values(characters).sort((a, b) => {
         return a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
     });
@@ -4579,7 +4664,8 @@ if (dashboardAvatarUrl) {
     }
 
     const mainCharacter = characters[currentCharacterId];
-    characterContextText += getAlwaysOnLoreText(mainCharacter);
+    characterContextText += getLoreText(mainCharacter, historyForPrompt(chat.history).slice(-7)
+        .map(msg => msg.sender === 'user' ? msg.main : msg.variations[msg.activeVariant].main).join('\n'));
 
     totalTokens += Math.round(characterContextText.length / 4);
 
@@ -5099,14 +5185,13 @@ async function performBulkCharacterDelete() {
     await deleteMultipleCharactersFromDB(ids);
     for (const owner of changedOwners) await saveSingleCharacterToDB(owner);
     renderCharacterList();
+    showCustomAlert(`Deleted ${ids.length} character(s).`);
   } catch (e) {
     showErrorAlert('Error while deleting: ' + (e?.message || e));
   }
 
   const modal = document.getElementById('bulkCharDeleteModal');
   if (modal) modal.remove();
-
-  showCustomAlert(`Deleted ${ids.length} character(s).`);
 }
 
 
@@ -5607,6 +5692,13 @@ function ensureThinkBlockElements(messageElement) {
     return { thinkBlock, thinkContent };
 }
 
+// The thoughts of a reply that ended before its closing </think>.
+function unfinishedThinkText(replyText) {
+    const openIdx = replyText.search(/<think>/i);
+    if (openIdx === -1 || /<\/think>/i.test(replyText)) return null;
+    return stripThinkTags(replyText.slice(openIdx)) || null;
+}
+
 function extractMainFromReasoning(reasoningText) {
     const safe = sanitizeModelOutput(reasoningText);
     if (!safe) return '';
@@ -5670,14 +5762,17 @@ function formatSubString(text) {
         .replace(/"(.*?)"/g, '<span class="dialogue">"$1"</span>')
         .replace(/“(.*?)”/g, '<span class="dialogue">“$1”</span>')
         .replace(/\*(.*?)\*/g, '<em>$1</em>')
-        .replace(/((?:https?:\/\/|www\.)[^\s<>()]+)/gi, (url) => {
+        .replace(/((?:https?:\/\/|www\.)[^\s<>()"“”]+)/gi, (match) => {
+            // Punctuation behind an address belongs to the sentence.
+            const url = match.replace(/(?:&[lg]t;|[.,:!?'*])+$/, '');
+            const rest = match.slice(url.length);
             let href = url;
             if (href.toLowerCase().startsWith('www.')) {
                 href = 'http://' + href;
             }
             // & < > are already escaped by this point, so escaping them again
             // would double-encode; only the quotes still have to be handled.
-            return `<a href="${escapeQuotes(href)}" target="_blank" style="text-decoration: underline; color: inherit;">${url}</a>`;
+            return `<a href="${escapeQuotes(href)}" target="_blank" style="text-decoration: underline; color: inherit;">${url}</a>${rest}`;
         });
 
     return imagesHtml + safeRemainingText;
@@ -6300,7 +6395,9 @@ async function addNewMessage(rawMessage, sender, type = 'dialog', forceScroll = 
     // Only the character that owns this chat changed. Rewriting the whole
     // collection here cost a full clear and re-put of every card (the starter
     // pack alone is ~18 MB) on each message sent.
-    await saveSingleCharacterToDB(ownerCharacter);
+    await saveSingleCharacterToDB(ownerCharacter).catch(reportSaveError);
+    // Another chat may have been opened while this one was being written.
+    if (characters[currentCharacterId]?.chats?.[currentChatId] !== chat) return;
     displayMessage(messageObject);
     if (forceScroll) {
         chatWindow.scrollTop = chatWindow.scrollHeight;
@@ -6463,9 +6560,19 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
             diceMessage = dice.text ? `${rollLine}\n${dice.text}` : rollLine;
         }
     }
+    // Held for the whole request: the user may open another chat while links are
+    // read or the reply streams, and everything below belongs to this one.
+    const ownerCharacterId = currentCharacterId;
+    const mainCharacter = characters[ownerCharacterId];
+    const chat = mainCharacter?.chats?.[currentChatId];
+    if (!chat) return;
     // Set before the message box is focused below, since that focus fires the
     // handler that requests reply suggestions.
     chatTurnInProgress = true;
+    // Before anything is waited for, or a second Enter pressed while the message
+    // is being saved would ask for a second reply.
+    dialogBtn.disabled = true;
+    storyBtn.disabled = true;
     hideUndoDeleteFab();
     // Suggestions for the reply being answered are now stale. Dropping the
     // round in flight matters as much as hiding the bar: its answer used to
@@ -6480,12 +6587,10 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
         autoResizeTextarea({ target: messageInput });
         messageInput.focus();
     }
-    let mainCharacter = characters[currentCharacterId];
-    let chat = mainCharacter.chats[currentChatId];
     const selectedTargetCharId = getValidActiveGroupParticipantId(chat);
     const isWorldChat = mainCharacter?.type === 'world';
     const isNarratorRequest = type === 'story' || (isWorldChat && !selectedTargetCharId);
-    let targetCharId = isNarratorRequest ? currentCharacterId : (selectedTargetCharId || currentCharacterId);
+    let targetCharId = isNarratorRequest ? ownerCharacterId : (selectedTargetCharId || ownerCharacterId);
     let finalUserMessage = userMessageRaw;
 
     hideGroupCharDropdown();
@@ -6503,7 +6608,6 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
     let historyForAPI;
     let imagesForAPI = null;
     let linkMessage = null;
-    let lastMessageInChat = chat.history && chat.history.length > 0 ? chat.history[chat.history.length - 1] : null;
 
     if (finalUserMessage || attachedImages.length) {
         if (!rolledDice) playSound('send');
@@ -6519,7 +6623,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
         historyForAPI = historyForPrompt(chat.history.slice(0, -1)).map(msg => {
     const activePersona = chat.activePersonaId ? personas[chat.activePersonaId] : null;
     if (msg.sender === 'ai') {
-        const speaker = characters[msg.speakerId || currentCharacterId];
+        const speaker = characters[msg.speakerId || ownerCharacterId];
         const speakerName = speaker ? (speaker.chatName || speaker.name) : 'Character';
         let processedText = applyCharPlaceholder(msg.variations[msg.activeVariant].main, speakerName);
         processedText = applyUserPlaceholder(processedText, activePersona);
@@ -6549,7 +6653,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
         if (autoTurn && lastMessage.sender === 'ai') {
             // Someone else usually spoke last, so the line is handed over with
             // its speaker's name and the turn is passed on explicitly.
-            const lastSpeakerId = lastMessage.speakerId || currentCharacterId;
+            const lastSpeakerId = lastMessage.speakerId || ownerCharacterId;
             const lastSpeaker = lastMessage.type === 'story' ? null : characters[lastSpeakerId];
             const spokenBy = lastSpeaker && lastSpeaker.type !== 'world' && lastSpeakerId !== targetCharId
                 ? `${lastSpeaker.chatName || lastSpeaker.name}: `
@@ -6564,7 +6668,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
         const historyPersona = chat.activePersonaId ? personas[chat.activePersonaId] : null;
         historyForAPI = historyCopy.map(msg => {
             if (msg.sender === 'ai') {
-                const speaker = characters[msg.speakerId || currentCharacterId];
+                const speaker = characters[msg.speakerId || ownerCharacterId];
                 const speakerName = speaker ? (speaker.chatName || speaker.name) : 'Character';
                 const text = fillPromptPlaceholders(msg.variations[msg.activeVariant].main, speakerName, historyPersona);
                 return { sender: 'ai', main: msg.type === 'story' ? `[Narration] ${text}` : (isMultiChar && speaker?.type !== 'world') ? `${speakerName}: ${text}` : text };
@@ -6591,8 +6695,6 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
     const modelSettings = findModelSettings(currentModelId);
 
     loadingIndicator.classList.remove('hidden');
-    dialogBtn.disabled = true;
-    storyBtn.disabled = true;
     stopStreamBtn.classList.remove('hidden');
     const MAX_RETRIES = 90;
     const streamController = new AbortController();
@@ -6620,8 +6722,11 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
     if (type === 'dialog') aiMessageObject.speakerId = targetCharId;
     if (!chat.history) chat.history = [];
     chat.history.push(aiMessageObject);
-    await saveSingleCharacterToDB(mainCharacter);
+    await saveSingleCharacterToDB(mainCharacter).catch(reportSaveError);
     const messageWrapper = displayMessage(aiMessageObject);
+    // The chat was left while it was being saved: the bubble is drawn when it
+    // is opened again, not into the chat that is on screen now.
+    if (characters[currentCharacterId]?.chats?.[currentChatId] !== chat) messageWrapper.remove();
     let mainContentEl = messageWrapper.querySelector('.main-content');
     let thinkBlockEl = messageWrapper.querySelector('.think-block');
     let thinkBlockContentEl = thinkBlockEl ? thinkBlockEl.querySelector('.think-block-content') : null;
@@ -6645,7 +6750,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
     );
 const coldStartTimer = setTimeout(() => {
     if (aiMessageObject.variations[0].main === '...') {
-        bubbleStatus = "Connecting to AI Model - Please wait or regenerate the message.";
+        bubbleStatus = "Connecting to AI Model - Please wait, or press Stop and try again.";
         showBubbleStatus(newMessageId, bubbleStatus);
     }
 }, 20000);
@@ -6672,7 +6777,7 @@ const startTime = Date.now();
     if (persona) {
         fullSystemPrompt += `--- EXACT USER PERSONA ---\nName: ${persona.chatName || persona.name}\nDescription: ${applyUserPlaceholder(applyCharPlaceholder(persona.description, charNameForAI), persona)}\n---\n\n`;
     }
-    const worldChar = isWorldChat ? characters[currentCharacterId] : null;
+    const worldChar = isWorldChat ? characters[ownerCharacterId] : null;
 
     if (isWorldChat) {
         const worldName = worldChar.name || 'This World';
@@ -6680,9 +6785,9 @@ const startTime = Date.now();
         const worldLoreText = getLoreText(worldChar, loreScanText);
         if (worldLoreText) fullSystemPrompt += `--- WORLD LORE & HISTORY ---\n${fillPromptPlaceholders(worldLoreText, charNameForAI, persona)}\n\n`;
         if (worldChar.reminder) fullSystemPrompt += `--- WORLD RULES (CRITICAL — THESE RULES MAY NEVER BE BROKEN UNDER ANY CIRCUMSTANCES) ---\n${fillPromptPlaceholders(worldChar.reminder.trim(), charNameForAI, persona)}\n\n`;
-        if (targetCharId === currentCharacterId || type === 'story') {
+        if (targetCharId === ownerCharacterId || type === 'story') {
             fullSystemPrompt += getNarratorMetaInstruction();
-            const worldChars = chat.participants.filter(pid => pid !== currentCharacterId);
+            const worldChars = chat.participants.filter(pid => pid !== ownerCharacterId);
             if (worldChars.length > 0) {
                 fullSystemPrompt += `--- CHARACTERS IN THIS WORLD ---\n`;
                 worldChars.forEach(pid => {
@@ -6704,7 +6809,7 @@ const startTime = Date.now();
             const pChar = characters[pid];
             if (pChar) fullSystemPrompt += `Character: ${pChar.name}\nDescription: ${pChar.description ? fillPromptPlaceholders(pChar.description, pChar.chatName || pChar.name, persona) : 'No description available.'}\n---\n`;
         });
-        const mainCharacterForLore = characters[currentCharacterId];
+        const mainCharacterForLore = characters[ownerCharacterId];
         const mainLoreText = getLoreText(mainCharacterForLore, loreScanText);
         if (mainLoreText) {
             fullSystemPrompt += `\n--- LORE / BACKGROUND KNOWLEDGE ---\n${fillPromptPlaceholders(mainLoreText, charNameForAI, persona)}\n\n`;
@@ -6741,8 +6846,8 @@ const startTime = Date.now();
     const finalMessageForAPI = messageForAPI;
     const globalDialogReminder = applyUserPlaceholder(applyCharPlaceholder((modelSettings && modelSettings.reminder) ? modelSettings.reminder.trim() : '', charNameForAI), persona);
     const globalNarratorReminder = applyUserPlaceholder(applyCharPlaceholder((modelSettings && modelSettings.narratorReminder) ? modelSettings.narratorReminder.trim() : '', charNameForAI), persona);
-    const characterDialogReminder = applyUserPlaceholder((targetCharacter.reminder || ''), persona).replace(/{{char}}/g, charNameForAI).trim();
-    const characterNarratorReminder = applyUserPlaceholder((targetCharacter.narratorReminder || ''), persona).replace(/{{char}}/g, charNameForAI).trim();
+    const characterDialogReminder = fillPromptPlaceholders(targetCharacter.reminder, charNameForAI, persona).trim();
+    const characterNarratorReminder = fillPromptPlaceholders(targetCharacter.narratorReminder, charNameForAI, persona).trim();
     const combinedDialogReminder = [globalDialogReminder, characterDialogReminder].filter(Boolean).join('\n');
     const combinedNarratorReminder = [globalNarratorReminder, characterNarratorReminder].filter(Boolean).join('\n');
     const characterForAPI = { ...targetCharacter, description: fullSystemPrompt };
@@ -6752,20 +6857,9 @@ const startTime = Date.now();
         try {
             console.log(`Send request (Attempt ${attempt}/${MAX_RETRIES})...`);
             const currentTemperature = temperatureSlider.value;
-            const currentModel = modelSelect.value;
-            const lastMessageInHistory = chat.history[chat.history.length - 1];
 
 const apiKeyToSend = (modelSettings && modelSettings.apiKey) || appSettings.apiKey;
 const targetApiUrlToSend = (modelSettings && modelSettings.targetApiUrl) || DEFAULT_API_URL;
-const isLocal = targetApiUrlToSend && (
-    targetApiUrlToSend.includes('localhost') ||
-    targetApiUrlToSend.includes('127.0.0.1') ||
-    targetApiUrlToSend.includes('::1') ||
-    /^https?:\/\/192\.168\./.test(targetApiUrlToSend) ||
-    /^https?:\/\/10\./.test(targetApiUrlToSend) ||
-    /^https?:\/\/172\.(1[6-9]|2[0-9]|3[01])\./.test(targetApiUrlToSend)
-);
-
 const reminderContent = [
     type === 'dialog' ? combinedDialogReminder : combinedNarratorReminder,
     needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : ''
@@ -6780,26 +6874,21 @@ const messages = [
 ];
 const fetchUrl = targetApiUrlToSend;
 const fetchBody = JSON.stringify({
-    model: currentModel,
+    model: currentModelId,
     messages,
     temperature: parseFloat(currentTemperature),
     top_p: 0.95,
     stream: true,
-    ...getReasoningRequestConfig(targetApiUrlToSend, reasoningEffort, currentModel),
+    ...getReasoningRequestConfig(targetApiUrlToSend, reasoningEffort, currentModelId),
     ...getReplyLengthVerbosityConfig(targetApiUrlToSend, replyLength),
-    options: {
-        num_ctx: modelSettings?.numCtx || 131072,
-        top_p: 0.95
-    }
+    ...getLocalOptions(targetApiUrlToSend, modelSettings, { top_p: 0.95 })
 });
 const response = await providerFetch(fetchUrl, {
     method: 'POST',
-    headers: isLocal
-        ? { 'Content-Type': 'application/json' }
-        : { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKeyToSend}` },
+    headers: getProviderHeaders(targetApiUrlToSend, apiKeyToSend),
     signal: streamSignal,
     body: fetchBody
-}, currentModel, text => showBubbleStatus(newMessageId, text));
+}, currentModelId, text => showBubbleStatus(newMessageId, text));
 
     clearStreamTimers();
             if (response.status === 429) {
@@ -6812,7 +6901,7 @@ const response = await providerFetch(fetchUrl, {
                 const delay = chatRetryDelayMs(rateLimitRetries, response);
                 if (isHardQuotaError(limitText) || attempt === MAX_RETRIES
                     || Date.now() - startTime + delay > CHAT_RATE_LIMIT_PATIENCE_MS) {
-                    throw new Error(limitText || "AI Model did not respond after multiple retries. Please try again later or choose another Model.");
+                    throw requestError(limitText, 429);
                 }
                 if (Date.now() - startTime > 20000 && aiMessageObject.variations[0].main === '...') {
                     bubbleStatus = `The selected AI Model experiences heavy traffic or is rate-limited (requests per minute). Please wait...`;
@@ -6821,20 +6910,20 @@ const response = await providerFetch(fetchUrl, {
                 await waitForRetry(delay, streamSignal);
                 continue;
             }
-            if (!response.ok) throw new Error((await response.text().catch(() => '')) || `HTTP ${response.status}`);
+            if (!response.ok) throw requestError((await response.text().catch(() => '')) || `HTTP ${response.status}`, response.status);
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             fullReply = '';
             const thinkRegex = /<think>([\s\S]*?)<\/think>/i;
             reasoningBuf = '';
-            let streamError = '';
+            let streamError = null;
             let sseBuffer = '';
             const mainTypewriter = createTypewriter();
             const thinkTypewriter = createTypewriter();
             while (true) {
     const { value, done } = await reader.read();
-    if (done) break;
-    sseBuffer += decoder.decode(value, { stream: true });
+    // The last line may arrive without a line break after it.
+    sseBuffer += done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true });
     const lines = sseBuffer.split('\n');
     sseBuffer = lines.pop() || '';
     const currentMessageElement = document.querySelector(`[data-message-id="${CSS.escape(newMessageId)}"]`);
@@ -6872,7 +6961,7 @@ const response = await providerFetch(fetchUrl, {
             const parsed = JSON.parse(dataContent);
             // A provider that fails after the stream has started reports it as
             // an error object inside the 200 response.
-            if (parsed.error) streamError = parsed.error.message || JSON.stringify(parsed.error);
+            if (parsed.error) streamError = requestError(parsed.error.message || JSON.stringify(parsed.error), parsed.error.code);
             if (parsed.usage) recordUsageCost(parsed.usage, chat);
             const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
             const reasoningDelta = extractReasoningDelta(delta);
@@ -6933,6 +7022,7 @@ const response = await providerFetch(fetchUrl, {
             continue;
         }
     }
+    if (done) break;
 }
             const hasAnyReplyText = fullReply.trim() !== '' || reasoningBuf.trim() !== '';
             if (hasAnyReplyText) {
@@ -6942,7 +7032,7 @@ const response = await providerFetch(fetchUrl, {
                 const streamMainSnapshot = typeof finalVariant.main === 'string' ? finalVariant.main.trim() : '';
                 let finalMainText = streamMainSnapshot
                     ? sanitizeModelOutput(streamMainSnapshot)
-                    : sanitizeModelOutput(fullReply.replace(thinkRegex, '').trim());
+                    : stripThinkTags(fullReply.replace(thinkRegex, ''));
                 finalVariant.main = finalMainText;
                 let finalThink = aiMessageObject.variations[0].think
                     ? sanitizeModelOutput(aiMessageObject.variations[0].think)
@@ -6969,13 +7059,7 @@ const response = await providerFetch(fetchUrl, {
   thinkBlockElement = refs.thinkBlock;
   thinkBlockContentFinal = refs.thinkContent;
 }
-                if (!finalThink && thinkBlockContentFinal) {
-  const domThinkText = thinkBlockContentFinal.textContent || '';
-  const cleanedDomThink = sanitizeModelOutput(domThinkText.replace(/<\s*\/?\s*think\s*>/gi, '').trim());
-  if (cleanedDomThink) {
-    finalThink = cleanedDomThink;
-  }
-}
+                if (!finalThink) finalThink = unfinishedThinkText(fullReply);
                 if ((!finalMainText || finalMainText.trim() === '') && reasoningBuf.trim()) {
                     finalMainText = sanitizeModelOutput(extractMainFromReasoning(reasoningBuf));
                 }
@@ -7006,7 +7090,7 @@ const response = await providerFetch(fetchUrl, {
             } else {
                 // A mid-stream error with nothing before it is a failure, not
                 // an empty answer, and goes to the error handling below.
-                if (streamError) throw new Error(streamError);
+                if (streamError) throw streamError;
                 emptyReplies++;
                 console.log(`Attempt ${attempt} resulted in an empty response.`);
                 // Every attempt is billed, so an empty answer is only asked
@@ -7039,11 +7123,7 @@ const response = await providerFetch(fetchUrl, {
         console.log('Request failed or rate-limited. Retrying...');
         await waitForRetry(chatRetryDelayMs(networkFailures), streamSignal);
     } else {
-        let errorMsg = `An unexpected error occurred. Please try regenerating the response or start a new chat. If the problem persists, please check the FAQ.`;
-        if (isConnectionFailure(error)) {
-            errorMsg = "Could not connect to the AI provider. Please check your API key and internet connection, then try again.";
-        }
-        errorMsg = withProviderDetail(errorMsg, error);
+        const errorMsg = chatErrorNotice(error, 'An unexpected error occurred. Please try regenerating the response or start a new chat. If the problem persists, please check the FAQ.');
         aiMessageObject.variations[0] = { main: errorMsg, think: null, notice: true };
         playSound('error');
         const freshSendEl = document.querySelector(`[data-message-id="${CSS.escape(newMessageId)}"] .main-content`);
@@ -7075,13 +7155,7 @@ const response = await providerFetch(fetchUrl, {
         if (messageWrapper && messageWrapper.parentNode) messageWrapper.remove();
         removeMessageElements(newMessageId);
     } else if (!hasAnyReplyContent) {
-        const errorMsg = `AI Model did not respond to the request. Please try the following steps:
-
-• Re-enter your default API key (or model-specific API key) in the app settings by copy & paste to ensure that it's correct.
-• Check the request limits per minute/per day of the provider you're using, especially in free plans. Connection fails when limits are exceeded.
-• Try sending a message again later in case the model is overloaded. Also, use other AI models to see if the AI model itself was the problem.
-• In some cases your API provider might have a temporary problem. Try another provider/API key to see if your priveder was the problem.
-• Check the FAQ section (help button on main screen) for further details to this error.`;
+        const errorMsg = REGENERATE_NO_RESPONSE_NOTICE;
         aiMessageObject.variations[0] = { main: errorMsg, think: null, notice: true };
         playSound('error');
         if (mainContentEl) mainContentEl.innerHTML = formatSubString(errorMsg);
@@ -7090,11 +7164,7 @@ const response = await providerFetch(fetchUrl, {
     }
     // One write for every outcome - a finished reply, a stopped one, a partial
     // one or a notice. A stop used to leave the stored message as '...'.
-    try {
-        await saveSingleCharacterToDB(mainCharacter);
-    } catch (saveError) {
-        console.error('Could not save the reply:', saveError);
-    }
+    await saveSingleCharacterToDB(mainCharacter).catch(reportSaveError);
     if (!streamAbortedByUser || hasAnyReplyContent) {
         const finalMessageEl = document.querySelector(`[data-message-id="${CSS.escape(newMessageId)}"]`);
         if (finalMessageEl) {
@@ -7122,6 +7192,29 @@ const response = await providerFetch(fetchUrl, {
 
 
 
+// Runs one reply from start to finish. An unexpected error in it would otherwise
+// leave the app waiting for good, with every send button switched off.
+async function runChatTurn(turn) {
+    try {
+        return await turn();
+    } catch (error) {
+        console.error('The reply failed unexpectedly:', error);
+        currentStreamController?.abort();
+        currentStreamController = null;
+        chatTurnInProgress = false;
+        loadingIndicator.classList.add('hidden');
+        stopStreamBtn.classList.add('hidden');
+        dialogBtn.disabled = false;
+        storyBtn.disabled = false;
+        const chat = getCurrentChat();
+        (chat?.history || []).forEach(m => { delete m.isStreaming; delete m.streamingVariant; });
+        showErrorAlert(`The reply could not be finished: ${error?.message || error}`);
+        if (chat && isChatScreenActive()) startChat(currentCharacterId, currentChatId);
+    }
+}
+
+
+
 async function handleRegenerate(messageId) {
     // Held for the whole request: the user may open another chat while it
     // streams, and the reply must still be saved into this one.
@@ -7139,9 +7232,6 @@ async function handleRegenerate(messageId) {
 let mainContentEl = null;
 let thinkBlockEl = null;
 let thinkContentEl = null;
-let thinkOpened = false;
-let isFirstChunk = true;
-let sseBuffer = '';
 const messageElement = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
 if (messageElement) {
     mainContentEl = messageElement.querySelector('.main-content');
@@ -7193,6 +7283,7 @@ if (messageElement) {
     if (counter) counter.style.display = 'none';
     }
     
+    const previousVariantIndex = message.activeVariant;
     message.variations.push({ main: '...', think: null });
     message.activeVariant = message.variations.length - 1;
     message.isStreaming = true;
@@ -7258,8 +7349,8 @@ const globalNarratorReminder = applyUserPlaceholder(applyCharPlaceholder(
     (modelSettings && modelSettings.narratorReminder) ? modelSettings.narratorReminder.trim() : '',
     charNameForAI
 ), persona);
-let characterDialogReminder = applyUserPlaceholder((speakerCharacter.reminder || ''), persona).replace(/{{char}}/g, charNameForAI).trim();
-let characterNarratorReminder = applyUserPlaceholder((speakerCharacter.narratorReminder || ''), persona).replace(/{{char}}/g, charNameForAI).trim();
+let characterDialogReminder = fillPromptPlaceholders(speakerCharacter.reminder, charNameForAI, persona).trim();
+let characterNarratorReminder = fillPromptPlaceholders(speakerCharacter.narratorReminder, charNameForAI, persona).trim();
     const combinedDialogReminder = [globalDialogReminder, characterDialogReminder].filter(Boolean).join('\n');
     const combinedNarratorReminder = [globalNarratorReminder, characterNarratorReminder].filter(Boolean).join('\n');
 
@@ -7358,7 +7449,7 @@ let characterNarratorReminder = applyUserPlaceholder((speakerCharacter.narratorR
     );
 const coldStartTimer = setTimeout(() => {
     if (message.variations[regenVariantIndex]?.main === '...') {
-        bubbleStatus = "Connecting to AI Model - Please wait or regenerate the message.";
+        bubbleStatus = "Connecting to AI Model - Please wait, or press Stop and try again.";
         showBubbleStatus(messageId, bubbleStatus);
     }
 }, 20000);
@@ -7381,19 +7472,9 @@ const startTime = Date.now();
         try {
             console.log(`Regenerate request (Attempt ${attempt}/${MAX_RETRIES})...`);
 
-            const currentModel = modelSelect.value;
             const currentTemperature = temperatureSlider.value;
             const apiKeyToSend = (modelSettings && modelSettings.apiKey) || appSettings.apiKey;
 const targetApiUrlToSend = (modelSettings && modelSettings.targetApiUrl) || DEFAULT_API_URL;
-const isLocal = targetApiUrlToSend && (
-    targetApiUrlToSend.includes('localhost') ||
-    targetApiUrlToSend.includes('127.0.0.1') ||
-    targetApiUrlToSend.includes('::1') ||
-    /^https?:\/\/192\.168\./.test(targetApiUrlToSend) ||
-    /^https?:\/\/10\./.test(targetApiUrlToSend) ||
-    /^https?:\/\/172\.(1[6-9]|2[0-9]|3[01])\./.test(targetApiUrlToSend)
-);
-
 const reminderContent = [
     messageType === 'dialog' ? combinedDialogReminder : combinedNarratorReminder,
     needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : ''
@@ -7415,16 +7496,11 @@ const fetchBody = JSON.stringify({
     stream: true,
     ...getReasoningRequestConfig(targetApiUrlToSend, reasoningEffort, currentModelId),
     ...getReplyLengthVerbosityConfig(targetApiUrlToSend, replyLength),
-    options: {
-        num_ctx: modelSettings?.numCtx || 131072,
-        top_p: 0.95
-    }
+    ...getLocalOptions(targetApiUrlToSend, modelSettings, { top_p: 0.95 })
 });
 const response = await providerFetch(fetchUrl, {
     method: 'POST',
-    headers: isLocal
-        ? { 'Content-Type': 'application/json' }
-        : { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKeyToSend}` },
+    headers: getProviderHeaders(targetApiUrlToSend, apiKeyToSend),
     signal: streamSignal,
     body: fetchBody
 }, currentModelId, text => showBubbleStatus(messageId, text));
@@ -7435,7 +7511,7 @@ const response = await providerFetch(fetchUrl, {
                 const delay = chatRetryDelayMs(rateLimitRetries, response);
                 if (isHardQuotaError(limitText) || attempt === MAX_RETRIES
                     || Date.now() - startTime + delay > CHAT_RATE_LIMIT_PATIENCE_MS) {
-                    throw new Error(limitText || "AI Model did not respond after multiple retries. Please try again later or choose another Model.");
+                    throw requestError(limitText, 429);
                 }
                 if (Date.now() - startTime > 20000 && message.variations[regenVariantIndex]?.main === '...') {
                     bubbleStatus = `The selected AI Model experiences heavy traffic or is rate-limited (requests per minute). Please wait...`;
@@ -7444,24 +7520,23 @@ const response = await providerFetch(fetchUrl, {
                 await waitForRetry(delay, streamSignal);
                 continue;
             }
-            if (!response.ok) throw new Error((await response.text().catch(() => '')) || `HTTP ${response.status}`);
+            if (!response.ok) throw requestError((await response.text().catch(() => '')) || `HTTP ${response.status}`, response.status);
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let mainContentEl = messageElement?.querySelector('.main-content');
             let thinkBlockEl = messageElement?.querySelector('.think-block');
-            let thinkBlockContentEl = thinkBlockEl ? thinkBlockEl.querySelector('.think-block-content') : null;
-            let isFirstChunk = true
+            let isFirstChunk = true;
             let sseBuffer = '';
             fullReply = '';
             reasoningBuf = '';
-            let streamError = '';
+            let streamError = null;
             let thinkOpened = false;
             const mainTypewriter = createTypewriter();
             const thinkTypewriter = createTypewriter();
             while (true) {
     const { value, done } = await reader.read();
-    if (done) break;
-    sseBuffer += decoder.decode(value, { stream: true });
+    // The last line may arrive without a line break after it.
+    sseBuffer += done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true });
     const lines = sseBuffer.split('\n');
     sseBuffer = lines.pop() || '';
     const currentMessageElement = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
@@ -7485,7 +7560,7 @@ const response = await providerFetch(fetchUrl, {
         if (isFirstChunk) {
     const messageToUpdate = chat.history.find(m => m.id === messageId);
     if (messageToUpdate) {
-        messageToUpdate.variations[message.activeVariant].main = '';
+        messageToUpdate.variations[regenVariantIndex].main = '';
         messageToUpdate.isStreaming = false;
         messageToUpdate.streamingVariant = null;
     }
@@ -7497,7 +7572,7 @@ const response = await providerFetch(fetchUrl, {
 }
         try {
             const parsed = JSON.parse(dataContent);
-            if (parsed.error) streamError = parsed.error.message || JSON.stringify(parsed.error);
+            if (parsed.error) streamError = requestError(parsed.error.message || JSON.stringify(parsed.error), parsed.error.code);
             if (parsed.usage) recordUsageCost(parsed.usage, chat);
             const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
             const reasoningDelta = extractReasoningDelta(delta);
@@ -7529,8 +7604,8 @@ const response = await providerFetch(fetchUrl, {
 
                 const sanitizedMainOnly = sanitizeModelOutput(mainOnly);
                 mainTypewriter.update(sanitizedMainOnly, t => { if (mainContentEl) { mainContentEl.innerHTML = formatSubString(t); if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
-                message.variations[message.activeVariant].main = sanitizedMainOnly;
-                newVariant = { main: sanitizedMainOnly, think: null };
+                message.variations[regenVariantIndex].main = sanitizedMainOnly;
+                newVariant = { main: sanitizedMainOnly, think: message.variations[regenVariantIndex].think || null };
 
                 if (streamThinkText !== null && reasoningBuf === '' && ensureThinkBlockPresent()) {
                     thinkBlockEl.classList.remove('hidden');
@@ -7538,7 +7613,7 @@ const response = await providerFetch(fetchUrl, {
                     const sanitizedThink = sanitizeModelOutput(streamThinkText);
                     thinkTypewriter.update(sanitizedThink, t => { if (thinkContentEl) { thinkContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
                     if (streamThinkComplete) {
-                        message.variations[message.activeVariant].think = sanitizedThink;
+                        message.variations[regenVariantIndex].think = sanitizedThink;
                         newVariant.think = sanitizedThink;
                     }
                 }
@@ -7550,26 +7625,27 @@ const response = await providerFetch(fetchUrl, {
                     if (!thinkOpened) { thinkBlockEl.open = true; thinkOpened = true; }
                     const sanitizedReasoning = sanitizeModelOutput(reasoningBuf.trim());
                     thinkTypewriter.update(sanitizedReasoning, t => { if (thinkContentEl) { thinkContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
-                    message.variations[message.activeVariant].think = sanitizedReasoning;
-                    newVariant.think = sanitizedReasoning;
+                    message.variations[regenVariantIndex].think = sanitizedReasoning;
+                    if (newVariant) newVariant.think = sanitizedReasoning;
                 }
             }
         } catch {
             continue;
         }
     }
+    if (done) break;
 }
             const hasAnyReplyText = fullReply.trim() !== '' || reasoningBuf.trim() !== '';
             if (hasAnyReplyText) {
                 console.log(`Successful response after ${attempt} attempts.`);
                 const finalThinkMatch = fullReply.match(/<think>([\s\S]*?)<\/think>/i);
-                const finalVariant = message.variations[message.activeVariant];
+                const finalVariant = message.variations[regenVariantIndex];
                 let thinkBlockEl = messageElement?.querySelector('.think-block');
                 let thinkBlockContentFinal = thinkBlockEl ? thinkBlockEl.querySelector('.think-block-content') : null;
                 const streamMainSnapshot = typeof finalVariant.main === 'string' ? finalVariant.main.trim() : '';
                 let finalMainText = streamMainSnapshot
                     ? sanitizeModelOutput(streamMainSnapshot)
-                    : sanitizeModelOutput(fullReply.replace(/<think>([\s\S]*?)<\/think>/i, '').trim());
+                    : stripThinkTags(fullReply.replace(/<think>([\s\S]*?)<\/think>/i, ''));
 
                 let finalThink = finalVariant.think ? sanitizeModelOutput(finalVariant.think) : null;
                 if (reasoningBuf.trim()) {
@@ -7588,19 +7664,14 @@ const response = await providerFetch(fetchUrl, {
                     }
                 }
 
+                if (!finalThink) finalThink = unfinishedThinkText(fullReply);
+
                 if (finalThink && !thinkBlockEl) {
                     const refs = ensureThinkBlockElements(messageElement);
                     thinkBlockEl = refs.thinkBlock;
                     thinkBlockContentFinal = refs.thinkContent;
                 }
 
-                if (!finalThink && thinkBlockContentFinal) {
-                    const domThinkText = thinkBlockContentFinal.textContent || '';
-                    const cleanedDomThink = sanitizeModelOutput(domThinkText.replace(/<\s*\/?\s*think\s*>/gi, '').trim());
-                    if (cleanedDomThink) {
-                        finalThink = cleanedDomThink;
-                    }
-                }
                 if ((!finalMainText || finalMainText.trim() === '') && reasoningBuf.trim()) {
                     finalMainText = sanitizeModelOutput(extractMainFromReasoning(reasoningBuf));
                 }
@@ -7629,7 +7700,7 @@ const response = await providerFetch(fetchUrl, {
                 }
                 break;
             } else {
-                if (streamError) throw new Error(streamError);
+                if (streamError) throw streamError;
                 emptyReplies++;
                 console.log(`Attempt ${attempt} resulted in an empty response.`);
                 if (emptyReplies >= CHAT_MAX_EMPTY_ATTEMPTS || attempt >= MAX_RETRIES) break;
@@ -7655,11 +7726,7 @@ const response = await providerFetch(fetchUrl, {
         console.log('Request failed or rate-limited. Retrying...');
         await waitForRetry(chatRetryDelayMs(networkFailures), streamSignal);
     } else {
-        let errorMsg = REGENERATE_NO_RESPONSE_NOTICE;
-        if (isConnectionFailure(error)) {
-            errorMsg = "Could not connect to the AI provider. Please check your API key and internet connection, then try again.";
-        }
-        errorMsg = withProviderDetail(errorMsg, error);
+        const errorMsg = chatErrorNotice(error, REGENERATE_NO_RESPONSE_NOTICE);
         if(mainContentEl) mainContentEl.innerHTML = formatSubString(errorMsg);
         message.variations[regenVariantIndex] = { main: errorMsg, think: null, notice: true };
         playSound('error');
@@ -7680,12 +7747,12 @@ const response = await providerFetch(fetchUrl, {
     if (streamAbortedByUser && !newVariant) {
         // Aborted before any content arrived — revert the empty new variant
         if (message.variations.length > 1) {
-            message.variations.pop();
-            message.activeVariant = message.variations.length - 1;
+            message.variations.splice(regenVariantIndex, 1);
+            message.activeVariant = previousVariantIndex;
         }
     } else if (newVariant) {
-        message.variations[message.variations.length - 1] = newVariant;
-        message.activeVariant = message.variations.length - 1;
+        message.variations[regenVariantIndex] = newVariant;
+        message.activeVariant = regenVariantIndex;
         if (!streamAbortedByUser) {
             playSound('reply');
             updateTokenCount();
@@ -7749,7 +7816,7 @@ const response = await providerFetch(fetchUrl, {
         generateReplyOptionsInBackground();
         afterAIReply(ownerCharacter, chat);
     }
-    await saveSingleCharacterToDB(ownerCharacter);
+    await saveSingleCharacterToDB(ownerCharacter).catch(reportSaveError);
     updateSingleMessageView(messageId);
 }
 
@@ -7775,9 +7842,7 @@ async function handleContinue(messageId) {
 let mainContentEl = null;
 let thinkBlockEl = null;
 let thinkContentEl = null;
-let thinkOpened = false;
 let isFirstChunk = true;
-let sseBuffer = '';
 const messageElement = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
 if (messageElement) {
     mainContentEl = messageElement.querySelector('.main-content');
@@ -7857,8 +7922,8 @@ const globalNarratorReminder = applyUserPlaceholder(applyCharPlaceholder(
     (modelSettings && modelSettings.narratorReminder) ? modelSettings.narratorReminder.trim() : '',
     charNameForAI
 ), persona);
-let characterDialogReminder = applyUserPlaceholder((speakerCharacter.reminder || ''), persona).replace(/{{char}}/g, charNameForAI).trim();
-let characterNarratorReminder = applyUserPlaceholder((speakerCharacter.narratorReminder || ''), persona).replace(/{{char}}/g, charNameForAI).trim();
+let characterDialogReminder = fillPromptPlaceholders(speakerCharacter.reminder, charNameForAI, persona).trim();
+let characterNarratorReminder = fillPromptPlaceholders(speakerCharacter.narratorReminder, charNameForAI, persona).trim();
     const combinedDialogReminder = [globalDialogReminder, characterDialogReminder].filter(Boolean).join('\n');
     const combinedNarratorReminder = [globalNarratorReminder, characterNarratorReminder].filter(Boolean).join('\n');
 
@@ -7968,7 +8033,7 @@ const startTime = Date.now();
     const webNotes = !linkReadingEnabled ? [] : webPageNotes(historyForAPIcall, webPageBudget(currentModelId, modelSettings));
 const coldStartTimer = setTimeout(() => {
     if (activeVariant.main === originalText) {
-        bubbleStatus = "Connecting to AI Model - Please wait or regenerate the message.";
+        bubbleStatus = "Connecting to AI Model - Please wait, or press Stop and try again.";
         showBubbleStatus(messageId, originalText + " " + bubbleStatus);
     }
 }, 20000);
@@ -7988,19 +8053,9 @@ const clearStreamTimers = () => {
         try {
             console.log(`Continue request (Attempt ${attempt}/${MAX_RETRIES})...`);
 
-            const currentModel = modelSelect.value;
             const currentTemperature = temperatureSlider.value;
             const apiKeyToSend = (modelSettings && modelSettings.apiKey) || appSettings.apiKey;
 const targetApiUrlToSend = (modelSettings && modelSettings.targetApiUrl) || DEFAULT_API_URL;
-const isLocal = targetApiUrlToSend && (
-    targetApiUrlToSend.includes('localhost') ||
-    targetApiUrlToSend.includes('127.0.0.1') ||
-    targetApiUrlToSend.includes('::1') ||
-    /^https?:\/\/192\.168\./.test(targetApiUrlToSend) ||
-    /^https?:\/\/10\./.test(targetApiUrlToSend) ||
-    /^https?:\/\/172\.(1[6-9]|2[0-9]|3[01])\./.test(targetApiUrlToSend)
-);
-
 const reminderContent = [
     messageType === 'dialog' ? combinedDialogReminder : combinedNarratorReminder,
     needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : ''
@@ -8022,16 +8077,11 @@ const fetchBody = JSON.stringify({
     stream: true,
     ...getReasoningRequestConfig(targetApiUrlToSend, reasoningEffort, currentModelId),
     ...getReplyLengthVerbosityConfig(targetApiUrlToSend, replyLength),
-    options: {
-        num_ctx: modelSettings?.numCtx || 131072,
-        top_p: 0.95
-    }
+    ...getLocalOptions(targetApiUrlToSend, modelSettings, { top_p: 0.95 })
 });
 const response = await providerFetch(fetchUrl, {
     method: 'POST',
-    headers: isLocal
-        ? { 'Content-Type': 'application/json' }
-        : { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKeyToSend}` },
+    headers: getProviderHeaders(targetApiUrlToSend, apiKeyToSend),
     signal: streamSignal,
     body: fetchBody
 }, currentModelId, text => showBubbleStatus(messageId, originalText + " " + text));
@@ -8043,7 +8093,7 @@ const response = await providerFetch(fetchUrl, {
     const delay = chatRetryDelayMs(rateLimitRetries, response);
     if (isHardQuotaError(limitText) || attempt === MAX_RETRIES
         || Date.now() - startTime + delay > CHAT_RATE_LIMIT_PATIENCE_MS) {
-        throw new Error(limitText || "AI Model did not respond after multiple retries. Please try again later or choose another Model.");
+        throw requestError(limitText, 429);
     }
     if (Date.now() - startTime > 20000 && activeVariant.main === originalText) {
         bubbleStatus = `The selected AI Model experiences heavy traffic or is rate-limited (requests per minute). Please wait...`;
@@ -8052,14 +8102,14 @@ const response = await providerFetch(fetchUrl, {
     await waitForRetry(delay, streamSignal);
     continue;
 }
-            if (!response.ok) throw new Error((await response.text().catch(() => '')) || `HTTP ${response.status}`);
+            if (!response.ok) throw requestError((await response.text().catch(() => '')) || `HTTP ${response.status}`, response.status);
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let sseBuffer = '';
             fullReply = '';
             reasoningBuf = '';
-            let streamError = '';
+            let streamError = null;
             let thinkOpened = false;
             const thinkRegex = /<think>([\s\S]*?)<\/think>/i;
             const mainTypewriter = createTypewriter();
@@ -8068,8 +8118,8 @@ const response = await providerFetch(fetchUrl, {
 
             while (true) {
                 const { value, done } = await reader.read();
-                if (done) break;
-                sseBuffer += decoder.decode(value, { stream: true });
+                // The last line may arrive without a line break after it.
+                sseBuffer += done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true });
                 const lines = sseBuffer.split('\n');
                 sseBuffer = lines.pop() || '';
                 const currentMessageElement = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
@@ -8093,7 +8143,7 @@ const response = await providerFetch(fetchUrl, {
                     
                     try {
                         const parsed = JSON.parse(dataContent);
-                        if (parsed.error) streamError = parsed.error.message || JSON.stringify(parsed.error);
+                        if (parsed.error) streamError = requestError(parsed.error.message || JSON.stringify(parsed.error), parsed.error.code);
                         if (parsed.usage) recordUsageCost(parsed.usage, chat);
                         const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
                         const reasoningDelta = extractReasoningDelta(delta);
@@ -8158,6 +8208,7 @@ const response = await providerFetch(fetchUrl, {
                         }
                     } catch { continue; }
                 }
+                if (done) break;
             }
 
             const hasAnyReplyText = fullReply.trim() !== '' || reasoningBuf.trim() !== '';
@@ -8187,25 +8238,14 @@ if (!finalThink) {
   }
 }
 
-                if (!finalThink && reasoningBuf.trim()) {
-                    finalThink = sanitizeModelOutput(reasoningBuf.trim());
-                }
-                if (!finalThink) {
-  const hasOpen = /<think>/i.test(fullReply);
-  const cIdx = fullReply.toLowerCase().indexOf("</think>");
-  if (!hasOpen && cIdx !== -1) {
-    finalThink = sanitizeModelOutput(fullReply.slice(0, cIdx).trim());
-    const mainTail = fullReply.slice(cIdx + "</think>".length).trimStart();
-    const combinedTail = mergeContinuationText(originalText, mainTail);
-    activeVariant.main = sanitizeModelOutput(combinedTail);
-  }
-}
                 if ((!mainOnly || mainOnly.trim() === '') && reasoningMainFallback) {
                     const combinedFallback = mergeContinuationText(originalText, reasoningMainFallback);
                     activeVariant.main = sanitizeModelOutput(combinedFallback);
                 }
 
-                activeVariant.think = finalThink;
+                // A continuation without thoughts of its own leaves those of the
+                // reply it continues in place.
+                if (finalThink) activeVariant.think = finalThink;
 
                 if (finalThink && (!thinkBlockEl || !thinkContentEl)) {
                     const refs = ensureThinkBlockElements(messageElement);
@@ -8220,7 +8260,7 @@ if (!finalThink) {
                             thinkTypewriter.flush(finalThink, t => { thinkContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; });
                         }
                         thinkBlockEl.open = false;
-                    } else {
+                    } else if (!activeVariant.think) {
                         thinkBlockEl.classList.add('hidden');
                         thinkBlockEl.open = false;
                     }
@@ -8232,7 +8272,7 @@ if (!finalThink) {
                 updateTokenCount();
                 break;
             } else {
-                if (streamError) throw new Error(streamError);
+                if (streamError) throw streamError;
                 emptyReplies++;
                 if (emptyReplies >= CHAT_MAX_EMPTY_ATTEMPTS || attempt >= MAX_RETRIES) {
                     continueErrorText = CONTINUE_NO_RESPONSE_NOTICE;
@@ -8256,11 +8296,7 @@ if (!finalThink) {
     if (isTemporaryChatError(error) && networkFailures < CHAT_MAX_NETWORK_ATTEMPTS && attempt < MAX_RETRIES) {
         await waitForRetry(chatRetryDelayMs(networkFailures), streamSignal);
     } else {
-        let errorMsg = CONTINUE_NO_RESPONSE_NOTICE;
-        if (isConnectionFailure(error)) {
-            errorMsg = "Could not connect to the AI provider. Please check your API key and internet connection, then try again.";
-        }
-        continueErrorText = withProviderDetail(errorMsg, error);
+        continueErrorText = chatErrorNotice(error, CONTINUE_NO_RESPONSE_NOTICE);
         break;
     }
 }
@@ -8279,7 +8315,7 @@ if (!finalThink) {
         generateReplyOptionsInBackground();
         afterAIReply(ownerCharacter, chat);
     }
-    await saveSingleCharacterToDB(ownerCharacter);
+    await saveSingleCharacterToDB(ownerCharacter).catch(reportSaveError);
     updateSingleMessageView(messageId);
     // Shown after the redraw above, which used to paint over it at once, so a
     // failed continue looked like nothing had happened. It is not saved into
@@ -8337,9 +8373,6 @@ function updateSingleMessageView(messageId) {
     if (!message) return;
 
     const messageElement = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
-    let mainContentEl = messageElement?.querySelector('.main-content');
-    let thinkBlockEl = messageElement?.querySelector('.think-block');
-    let thinkContentEl = thinkBlockEl ? thinkBlockEl.querySelector('.think-block-content') : null;
     if (!messageElement) return;
 
     const mainContent = messageElement.querySelector('.main-content');
@@ -8553,6 +8586,7 @@ function openWorldCharPickerModal() {
             updateWorldCharPickerSelectAll();
         });
     }
+    document.getElementById('worldCharPickerSearch').value = '';
     renderWorldCharPickerModalList();
     modal.style.display = 'flex';
 }
@@ -8772,6 +8806,7 @@ document.getElementById('open-world-char-picker-btn').addEventListener('click', 
         tagInputEl.addEventListener('input', openSuggestionsFromInput);
 
         tagInputEl.addEventListener('keydown', (e) => {
+            if (e.isComposing) return;
             if (e.key === 'Enter' || e.key === ',') {
                 e.preventDefault();
                 commitPendingTagInput();
@@ -9527,9 +9562,11 @@ async function handlePersonaFormSubmit(event) {
     const personaIdToEdit = document.getElementById('editing-persona-id').value;
     const avatarValue = document.getElementById('persona-avatar').value;
 
+    // See handleFormSubmit: "blob:" is a preview, of an upload or of a stored picture.
     let finalAvatar = avatarValue;
-    if (tempUploadedImages.personaAvatar) {
-        finalAvatar = tempUploadedImages.personaAvatar;
+    if (avatarValue.startsWith('blob:')) {
+        const previous = personas[personaIdToEdit]?.avatar;
+        finalAvatar = tempUploadedImages.personaAvatar || (previous instanceof Blob ? previous : '');
     }
 
     const personaData = {
@@ -9724,22 +9761,15 @@ async function setActivePersonaForChat(personaId) {
   const gallery = editorGallery.slice();
   const bgSlideshowSettings = readEditorSlideshow(gallery);
 
-    let finalAvatar = avatarValue;
-    let finalBackground = backgroundValue;
-
-    if (tempUploadedImages.avatar) {
-        finalAvatar = tempUploadedImages.avatar;
-    }
-    if (tempUploadedImages.background) {
-        finalBackground = tempUploadedImages.background;
-    } else {
-    if (avatarValue.startsWith('blob:')) {
-      finalAvatar = tempUploadedImages.avatar;
-    }
-    if (backgroundValue.startsWith('blob:')) {
-      finalBackground = tempUploadedImages.background;
-    }
-  }
+    // A "blob:" address only previews a picture and dies with the page. It stands
+    // for a new upload, or for the picture an older card already has stored.
+    const previousImages = characters[charIdToEdit] || {};
+    const imageToStore = (value, uploaded, previous) => {
+        if (!value.startsWith('blob:')) return value;
+        return uploaded || (previous instanceof Blob ? previous : '');
+    };
+    const finalAvatar = imageToStore(avatarValue, tempUploadedImages.avatar, previousImages.avatar);
+    const finalBackground = imageToStore(backgroundValue, tempUploadedImages.background, previousImages.background);
 
   const instructions = charInstructionsInput.value;
   const description = charDescriptionInput.value;
@@ -10246,7 +10276,10 @@ function createModelEntry(model = {}) {
     const targetApiUrlInput = entryDiv.querySelector('.model-target-api-url-input');
     const numCtxInput = entryDiv.querySelector('.model-num-ctx-input');
     const syncNumCtxVisibility = () => {
-        numCtxInput.classList.toggle('hidden', !isLocalProviderUrl(targetApiUrlInput.value));
+        const isLocal = isLocalProviderUrl(targetApiUrlInput.value);
+        numCtxInput.classList.toggle('hidden', !isLocal);
+        // A hidden field with a rejected number would block saving without a word.
+        numCtxInput.disabled = !isLocal;
     };
     // Hidden only, never removed: an entry that already has a context length
     // keeps it if the URL is edited away and back again.
@@ -12127,6 +12160,11 @@ personaEditorAvatarImg.onerror = () => {
 
     async function performQuickSwap(newCharId) {
         if (!currentCharacterId || !currentChatId) return;
+        // The reply being written still belongs to the character it was asked from.
+        if (chatTurnInProgress || currentStreamController) {
+            showChatToast('Wait until the current reply has finished.');
+            return;
+        }
         const oldChar = characters[currentCharacterId];
         const newChar = characters[newCharId];
         if (!oldChar || !newChar || !oldChar.chats || !oldChar.chats[currentChatId]) return;
@@ -12165,8 +12203,9 @@ personaEditorAvatarImg.onerror = () => {
         newChar.chats[currentChatId] = chatToMove;
         delete oldChar.chats[currentChatId];
         if (quickSwapModal) quickSwapModal.classList.add('hidden');
-        await saveSingleCharacterToDB(oldChar);
+        // The new owner first: if the second save fails, the chat exists twice, not never.
         await saveSingleCharacterToDB(newChar);
+        await saveSingleCharacterToDB(oldChar);
         await startChat(newCharId, currentChatId);
         playSound('swap');
     }
@@ -13399,6 +13438,7 @@ personaEditorAvatarImg.onerror = () => {
     let musicWanted = false;        // should be playing: only ⏸/⏹ or leaving the chat turn it off
     let musicStatus = '';           // an error to show in place of the track position
     let musicFailures = 0;          // tracks in a row that would not play
+    let musicSkipTimer = null;      // moves on from a track that would not play
     let musicSeeking = false;       // the timeline is being dragged
     let musicYt = { ready: false, time: 0, duration: 0, state: null };
     let musicCurrentCharId = null;
@@ -13484,6 +13524,8 @@ personaEditorAvatarImg.onerror = () => {
             if (at > 0) order.unshift(...order.splice(at, 1));
         }
         musicOrder = order;
+        // A second track means the first may no longer loop on its own.
+        if (musicAudioEl) musicAudioEl.loop = musicLoopsItself();
     }
 
     function saveMusicList() {
@@ -13648,6 +13690,8 @@ personaEditorAvatarImg.onerror = () => {
     }
 
     function teardownMusicPlayer() {
+        // Or a failed track would start the next one after ⏹ or in another chat.
+        clearTimeout(musicSkipTimer);
         if (musicAudioEl) {
             const audio = musicAudioEl;
             musicAudioEl = null;
@@ -13706,8 +13750,11 @@ personaEditorAvatarImg.onerror = () => {
         renderMusicPanel();
         // Skip past it, unless every track has now failed in a row.
         if (musicPlaylist.length > 1 && musicFailures < musicPlaylist.length) {
-            setTimeout(() => {
-                if (musicIndex === failedIndex && !musicHasTrack()) playMusicTrack(nextMusicIndex(1, true) ?? musicOrder[0]);
+            musicSkipTimer = setTimeout(() => {
+                if (musicIndex !== failedIndex || musicHasTrack()) return;
+                const next = nextMusicIndex(1, true);
+                // Null at the end of a playlist that does not repeat: it stops there.
+                if (next !== null) playMusicTrack(next);
             }, 1500);
         }
     }
@@ -14379,18 +14426,22 @@ personaEditorAvatarImg.onerror = () => {
         const response = await providerFetch(targetApiUrlToSend, {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKeyToSend}`,
-                'HTTP-Referer': 'https://casual-character-chat.vercel.app/',
-                'X-Title': 'Casual Character Chat'
+                ...getProviderHeaders(targetApiUrlToSend, apiKeyToSend),
+                // Other servers may not allow these names across origins, and the
+                // browser then blocks the whole request.
+                ...(isOpenRouterChatCompletionsUrl(targetApiUrlToSend) ? {
+                    'HTTP-Referer': 'https://casual-character-chat.vercel.app/',
+                    'X-Title': 'Casual Character Chat'
+                } : {})
             },
             body: JSON.stringify({
                 model: modelId, messages, temperature: 0.7, top_p: 0.95, stream: true,
-                ...getReasoningRequestConfig(targetApiUrlToSend, reasoningEffort, modelId)
+                ...getReasoningRequestConfig(targetApiUrlToSend, reasoningEffort, modelId),
+                ...getLocalOptions(targetApiUrlToSend, modelSettings)
             }),
             ...(signal ? { signal } : {})
         }, modelId);
-        if (!response.ok) throw new Error(await response.text());
+        if (!response.ok) throw await readProviderError(response);
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let fullText = '';
@@ -14399,11 +14450,17 @@ personaEditorAvatarImg.onerror = () => {
         // otherwise fine 200. Without this the callers only saw an empty
         // answer and had to guess at the cause.
         let streamError = '';
+        let streamErrorStatus = 0;
+        const noteStreamError = (error) => {
+            streamError = error.message || (typeof error === 'string' ? error : JSON.stringify(error));
+            streamErrorStatus = Number(error.code) || 0;
+        };
         let sseBuffer = '';
         while (true) {
             const { value, done } = await reader.read();
-            if (done) break;
-            sseBuffer += decoder.decode(value, { stream: true });
+            if (done && !sseBuffer) break;
+            // The last line may come without a newline; it still counts.
+            sseBuffer += done ? '\n' : decoder.decode(value, { stream: true });
             const lines = sseBuffer.split('\n');
             sseBuffer = lines.pop() || '';
             for (const rawLine of lines) {
@@ -14413,7 +14470,7 @@ personaEditorAvatarImg.onerror = () => {
                 if (dataContent === '[DONE]') break;
                 try {
                     const parsed = JSON.parse(dataContent);
-                    if (parsed.error) streamError = parsed.error.message || JSON.stringify(parsed.error);
+                    if (parsed.error) noteStreamError(parsed.error);
                     if (parsed.usage) recordUsageCost(parsed.usage, chat);
                     const delta = parsed.choices?.[0]?.delta;
                     if (delta?.content) fullText += delta.content;
@@ -14428,7 +14485,11 @@ personaEditorAvatarImg.onerror = () => {
         if (!fullText.trim() && reasoningText.trim()) {
             fullText = extractMainFromReasoning(reasoningText);
         }
-        if (!fullText.trim() && streamError) throw new Error(streamError);
+        if (!fullText.trim() && streamError) {
+            const error = new Error(streamError);
+            if (streamErrorStatus >= 400 && streamErrorStatus < 600) error.status = streamErrorStatus;
+            throw error;
+        }
         return fullText.trim();
     }
 
@@ -14540,6 +14601,10 @@ personaEditorAvatarImg.onerror = () => {
     // the finish reason says (Gemini often reports a plain STOP).
     function explainImageRefusal(payload, { status = 0, noImage = false } = {}) {
         const signals = collectRefusalSignals(payload);
+        // A key, its spending limit, or a region can be refused with a 403 as well.
+        if (status === 401 || status === 402 || status === 429) return null;
+        if (status === 403 && !looksLikeRefusal(signals)
+            && signals.some(s => /\b(?:api[\s_-]?key|key limit|credits?|quota|billing|permission|unauthori[sz]ed|country|region)\b/i.test(s.text))) return null;
         const moderationStatus = status === 403 || status === 451;
         const spokeInsteadOfDrawing = noImage && signals.some(
             s => /^(content|text|message|refusal)$/i.test(s.key) && /\s/.test(s.text) && s.text.length > 12
@@ -15025,7 +15090,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         const distilled = await callAISimple(
             IMAGE_PROMPT_SYSTEM, userMessage, suggestionModelId, signal, 'none', { chat: getCurrentChat() }
         );
-        const cleaned = String(distilled || '').replace(/\s+/g, ' ').trim();
+        const cleaned = dropReasoningBlocks(distilled).replace(/\s+/g, ' ').trim();
         if (!isUsableImagePrompt(cleaned)) {
             const unusable = new Error('No usable image prompt came back.');
             unusable.notice = `The text model answered "${cleaned.slice(0, 60) || 'nothing'}" instead of a prompt. Press ↻ to try again, or edit it.`;
@@ -15291,21 +15356,45 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         updateSingleMessageView(messageId);
     }
 
+    // Turns a refused request into an error that carries the HTTP status and the
+    // provider's own sentence, taken out of the JSON around it.
+    async function readProviderError(response) {
+        const body = await response.text().catch(() => '');
+        let message = '';
+        try {
+            const parsed = JSON.parse(body);
+            const detail = parsed?.error ?? parsed;
+            message = typeof detail === 'string' ? detail : (detail?.message || parsed?.message || '');
+        } catch (_) {}
+        const error = new Error(String(message || body.slice(0, 300) || `HTTP ${response.status}`));
+        error.status = response.status;
+        return error;
+    }
+
+    // The status decides where there is one. Looking for "500" or "404" in the text
+    // also found them in "32500 tokens", and called that a server error.
     function _formatAIError(err, context) {
         const msg = (err && err.message) ? err.message : String(err || '');
-        if (msg.includes('fetch') || msg.includes('network') || msg.toLowerCase().includes('failed to fetch')) {
+        const status = Number(err?.status) || 0;
+        if (!status && /failed to fetch|fetch failed|load failed|network ?error/i.test(msg)) {
             return `${context} failed: Could not reach the AI provider. Check internet connection and API settings.`;
         }
-        if (msg.includes('401') || msg.includes('403') || msg.toLowerCase().includes('unauthorized') || msg.toLowerCase().includes('forbidden')) {
-            return `${context} failed: API key invalid or access denied. Check your API key in App Settings.`;
+        if (status === 401 || (!status && /\bunauthorized\b|invalid api key|incorrect api key/i.test(msg))) {
+            return `${context} failed: API key missing or invalid. Check your API key in App Settings.`;
         }
-        if (msg.includes('404') || (msg.toLowerCase().includes('model') && msg.toLowerCase().includes('not found'))) {
-            return `${context} failed: Model not found. Try a different model.`;
+        if (status === 402) {
+            return `${context} failed: Not enough credits at the AI provider. Add credits or choose a free model.`;
         }
-        if (msg.includes('429') || msg.toLowerCase().includes('rate limit') || msg.toLowerCase().includes('quota')) {
+        if (status === 403) {
+            return `${context} failed: The AI provider refused access: ${msg}`;
+        }
+        if (status === 404 || (!status && /model\b.*\bnot found/i.test(msg))) {
+            return `${context} failed: Model not found. Try a different model, or check its ID and API URL in App Settings.`;
+        }
+        if (status === 429 || (!status && /rate limit|quota/i.test(msg))) {
             return `${context} failed: Rate limit or quota exceeded. Wait a moment and try again.`;
         }
-        if (msg.includes('500') || msg.includes('502') || msg.includes('503')) {
+        if (status >= 500) {
             return `${context} failed: The AI provider returned a server error. Try again later.`;
         }
         return `${context} failed: ${msg || 'Unknown error.'}`;
@@ -15336,7 +15425,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
     // bracket ("two directions: [1] closer, [2] away") was read as the start of
     // the JSON array, and an example quoted back inside it was returned as the
     // answer.
-    function stripSuggestionWrapping(raw) {
+    function dropReasoningBlocks(raw) {
         let text = sanitizeModelOutput(raw);
         if (!text.trim()) return '';
 
@@ -15351,6 +15440,12 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         // never got as far as an answer.
         const unclosed = text.search(new RegExp(`<\\s*(${REPLY_REASONING_TAGS})\\s*>`, 'i'));
         if (unclosed !== -1) text = text.slice(0, unclosed);
+        return text.trim();
+    }
+
+    function stripSuggestionWrapping(raw) {
+        let text = dropReasoningBlocks(raw);
+        if (!text) return '';
 
         const fenced = text.match(/```[a-z]*\s*([\s\S]*?)```/i);
         if (fenced && fenced[1].trim()) text = fenced[1];
@@ -16115,6 +16210,8 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         if (!result) return;
 
         const { hints, modelId, reasoningEffort } = result;
+        // The card this scenario is for; another one may be open by the time it arrives.
+        const session = editorGallerySession;
         const btn = document.getElementById('ai-scenario-btn');
         const originalText = btn.textContent;
         btn.innerHTML = '<span class="btn-spinner"></span> Generating…';
@@ -16171,8 +16268,9 @@ Title: <scenario title>
             }
 
             const text = await callAISimple(systemPrompt, 'Generate the scenario now.', modelId, null, reasoningEffort);
+            if (session !== editorGallerySession) return;
             const { title, body } = splitGeneratedScenario(text || '');
-            if (!body) throw new Error('Empty response from AI.');
+            if (!body) throw new Error('The model returned an empty response. Try again, or pick another model.');
 
             createScenarioInput({ name: title, greeting: body });
 
@@ -16181,7 +16279,7 @@ Title: <scenario title>
                 scenarioList.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         } catch (err) {
-            showErrorAlert(_formatAIError(err, 'Scenario generation'));
+            if (session === editorGallerySession) showErrorAlert(_formatAIError(err, 'Scenario generation'));
         } finally {
             btn.textContent = originalText;
             btn.disabled = false;
@@ -16210,7 +16308,13 @@ Title: <scenario title>
         try {
             const lastMessageId = chat.history[chat.history.length - 1]?.id;
             const historyText = buildSummaryTranscript(historyForPrompt(chat.history).slice(-40), currentCharacterId);
-            const summary = await callAISimple(SUMMARY_SYSTEM_PROMPT, `Summarize the key events and facts from this roleplay conversation:\n\n${historyText}`, selectedModelId, null, 'auto', { chat });
+            const summary = dropReasoningBlocks(await callAISimple(SUMMARY_SYSTEM_PROMPT, `Summarize the key events and facts from this roleplay conversation:\n\n${historyText}`, selectedModelId, null, 'auto', { chat }));
+            if (!summary) throw new Error('The model returned an empty response. Try again, or pick another model.');
+            // The box shows the memories of the chat that is open now.
+            if (chat !== getCurrentChat()) {
+                showChatToast('The summary was dropped, because its chat is no longer open.');
+                return;
+            }
             const existing = chatMemoriesTextarea.value.trim();
             chatMemoriesTextarea.value = existing
                 ? `${existing}\n\n--- Summary (${new Date().toLocaleDateString()}) ---\n${summary}`
@@ -16218,7 +16322,7 @@ Title: <scenario title>
             autoResizeTextarea({ target: chatMemoriesTextarea });
             pendingManualSummary = lastMessageId ? { chat, upToId: lastMessageId } : null;
         } catch (err) {
-            showErrorAlert(`Summarization failed: ${err.message}`);
+            showErrorAlert(_formatAIError(err, 'Summarization'));
         } finally {
             btn.textContent = originalText;
             btn.disabled = false;
@@ -16362,7 +16466,7 @@ Title: <scenario title>
                     if (fandomMatch) {
                         // Fandom wiki: use MediaWiki API directly — has native CORS support, never bot-blocked
                         const articleTitle = decodeURIComponent(fandomMatch[2].replace(/_/g, ' '));
-                        const apiUrl = `https://${fandomMatch[1]}/api.php?action=parse&page=${encodeURIComponent(articleTitle)}&prop=wikitext&format=json&origin=*`;
+                        const apiUrl = `https://${fandomMatch[1]}/api.php?action=parse&page=${encodeURIComponent(articleTitle)}&prop=wikitext&redirects=1&format=json&origin=*`;
                         const res = await fetch(apiUrl, { signal });
                         if (res.ok) {
                             const data = await res.json();
@@ -16718,10 +16822,10 @@ document.getElementById('bulk-delete-btn').addEventListener('click', openBulkCha
     characterForm.addEventListener('submit', handleFormSubmit);
 dialogBtn.addEventListener('click', (e) => {
     e.preventDefault(); 
-    handleChatSubmit('dialog');
+    runChatTurn(() => handleChatSubmit('dialog'));
 });
 storyBtn.addEventListener('click', () => {
-    handleChatSubmit('story');
+    runChatTurn(() => handleChatSubmit('story'));
 });
 
 
@@ -16769,7 +16873,7 @@ stopStreamBtn.addEventListener('click', () => {
     if (chatMemoriesTextarea) {
         chatMemoriesTextarea.addEventListener('input', autoResizeTextarea);
         chatMemoriesTextarea.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
                 event.preventDefault();
                 saveChatMemories();
             } else if (event.key === 'Escape') {
@@ -16947,7 +17051,7 @@ document.getElementById('scenario-category-tabs').addEventListener('click', (eve
 async function startGameChat(game) {
     const memories = `${GAME_RULES_INTRO}\n\n${game.rules()}`;
     await createNewChat(null, `${game.icon} ${game.name}`, null, { memories }, game.id);
-    await handleChatSubmit('dialog', { autoTurn: true });
+    await runChatTurn(() => handleChatSubmit('dialog', { autoTurn: true }));
 }
 
 scenarioSelectionList.addEventListener('click', async (event) => {
@@ -17329,7 +17433,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
     });
 
     messageEditorTextarea.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && !event.shiftKey) {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
             event.preventDefault();
             saveAndCloseMessageEditor();
         }
@@ -17357,7 +17461,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
 
         if (target.classList.contains('regenerate-btn')) {
             if (replyInProgress) return;
-            await handleRegenerate(messageId);
+            await runChatTurn(() => handleRegenerate(messageId));
         }
         else if (target.classList.contains('edit-message-btn')) {
             const chat = characters[currentCharacterId]?.chats?.[currentChatId];
@@ -17399,7 +17503,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
              }
              else if (target.classList.contains('continue-btn')) {
         if (replyInProgress) return;
-        await handleContinue(messageId);
+        await runChatTurn(() => handleContinue(messageId));
              }
         else if (target.classList.contains('prev-variant-btn') || target.classList.contains('next-variant-btn')) {
         const chat = characters[currentCharacterId]?.chats?.[currentChatId];
@@ -17449,8 +17553,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
         // never matched.
         if (chatScreen.classList.contains('is-inactive')) return;
         if (isKeyboardInputFocused()) return;
-        if (chatMemoriesModal && !chatMemoriesModal.classList.contains('hidden')) return;
-        if (messageEditorModal && !messageEditorModal.classList.contains('hidden')) return;
+        if (isAnyDialogOpen()) return;
         
         const chat = characters[currentCharacterId]?.chats?.[currentChatId];
         if (!chat || chat.history.length === 0) return;
@@ -17473,7 +17576,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
                 // Ignore regenerate requests while a generation is already
                 // streaming; a second press mid-stream corrupts the formatting.
                 if (currentStreamController || chatTurnInProgress) return;
-                await handleRegenerate(lastMessage.id);
+                await runChatTurn(() => handleRegenerate(lastMessage.id));
                 return;
             }
         }
@@ -18401,7 +18504,7 @@ editorTextareasToResize.forEach(id => {
             showChatToast('🎲 Wait until the reply is finished, then roll.');
             return;
         }
-        handleChatSubmit('dialog', { diceOnly: true });
+        runChatTurn(() => handleChatSubmit('dialog', { diceOnly: true }));
     }
 
     // ── Search ──
@@ -18853,15 +18956,15 @@ editorTextareasToResize.forEach(id => {
         try {
             if (messages.length >= 6) {
                 const ownerId = Object.keys(characters).find(id => characters[id] === character) || currentCharacterId;
-                const summary = String(await callAISimple(
+                const summary = dropReasoningBlocks(await callAISimple(
                     SUMMARY_SYSTEM_PROMPT,
                     `Summarize the key events and facts from this part of a roleplay conversation:\n\n${buildSummaryTranscript(messages, ownerId)}`,
                     suggestionModelId || modelSelect?.value || defaultSettings.model,
                     null,
                     'none',
-                    { chat }
-                ) || '').trim();
-                if (!summary) return;
+                        { chat }
+                    ));
+                    if (!summary) return;
                 const existing = getChatMemories(chat);
                 const block = `--- Auto-summary (${new Date().toLocaleDateString()}) ---\n${summary}`;
                 chat.memories = existing ? `${existing}\n\n${block}` : block;
@@ -18957,7 +19060,7 @@ editorTextareasToResize.forEach(id => {
                 const nextId = candidates[Math.floor(diceRandom() * candidates.length)];
                 renderAutoPlayStatus(turn, turns, nextId);
                 activeGroupParticipantId = nextId;
-                await handleChatSubmit('dialog', { autoTurn: true });
+                await runChatTurn(() => handleChatSubmit('dialog', { autoTurn: true }));
                 const last = chat.history[chat.history.length - 1];
                 if (!last || last.sender !== 'ai' || isChatNoticeMessage(last)) break;
                 lastSpeakerId = last.speakerId || nextId;
@@ -19023,7 +19126,7 @@ Reply with JSON only, for example {"effect":"rain","mood":"Sad"}.`;
                 { chat }
             );
             if (requestId !== atmosphereRequestId || !autoAtmosphereEnabled) return;
-            const json = String(raw || '').match(/\{[\s\S]*?\}/);
+            const json = dropReasoningBlocks(raw).match(/\{[\s\S]*?\}/);
             if (!json) return;
             const picked = JSON.parse(json[0]);
             const effect = typeof picked.effect === 'string' ? picked.effect.trim().toLowerCase() : '';
@@ -19519,7 +19622,9 @@ async function loadStarterPack() {
             await saveCharactersToDB();
 
             const starterAppSettings = data.appSettings;
-            if (starterAppSettings) {
+            // Deleting every character brings the pack back on the next start. The
+            // user's own models and prompts are not part of that.
+            if (starterAppSettings && !appSettingsWereSaved) {
                 console.log('First launch: Loading app settings from starter pack...');
                 const starterModels = Array.isArray(starterAppSettings.availableModels)
                     ? starterAppSettings.availableModels.filter(m => m && m.id).map(m => ({ ...m }))
@@ -19557,7 +19662,7 @@ async function loadStarterPack() {
         if (starterPersonas && Object.keys(starterPersonas).length > 0) {
             console.log('First launch: Loading starter pack personas...');
             for (const personaId in starterPersonas) {
-                personas[personaId] = starterPersonas[personaId];
+                if (!personas[personaId]) personas[personaId] = starterPersonas[personaId];
             }
             await savePersonasToDB();
         }
@@ -19588,11 +19693,11 @@ document.addEventListener('keydown', (event) => {
         
         event.preventDefault(); 
 
-        if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen();
-        } else {
-            document.exitFullscreen();
-        }
+        // Not every browser can, and one that can may still refuse.
+        const change = document.fullscreenElement
+            ? document.exitFullscreen?.()
+            : document.documentElement.requestFullscreen?.();
+        change?.catch?.(() => {});
     }
 });
 

@@ -309,12 +309,10 @@
 
     <h3>A Note on Your Data & Privacy</h3>
     <p>
-        <p>
 Your privacy is paramount. All of your data—including every character you create, all your chat histories, images, and your personal settings—is stored directly on your computer inside your browser's secure <strong>IndexedDB</strong> database.
 This technology allows for large amounts of data to be stored privately and offline.
 This means your data remains entirely on your device and is preserved even after you close the browser tab.
 No one else, including the developer, can access your characters or conversations.
-</p>
     </p>
 
     <h2>2. The Main Screen: Character Selection</h2>
@@ -623,7 +621,7 @@ No one else, including the developer, can access your characters or conversation
         <li><strong>Generating Images (🎨):</strong> Hovering over an AI message reveals a palette icon (🎨) that turns the scene into a picture. The app first asks a text model to condense the message into a short visual prompt, then shows you that prompt in an editable box, so you can adjust it before anything is generated — handy when the detail you actually want is near the end of a long reply. If the text model sends back a refusal or a stray word such as "safe" instead of a prompt, press <strong>↻</strong> in the box for a new one. While the picture is being made, a placeholder appears inside the message with a spinner, the name of the image source, a running seconds counter and a <strong>Cancel</strong> button. Finished images are attached to the specific response variation they illustrate, so cycling through variations with <code>&lt;</code> and <code>&gt;</code> swaps the pictures along with the text. Hovering over an image shows a small <code>×</code> to remove it again, and the name of the model that made it in the corner. The button only appears when <strong>Image Generation</strong> is enabled in the Settings Panel.</li>
         <li><strong>Response Variations:</strong> For every AI response, you can generate multiple versions.
             <ul>
-                <li><strong>Browse:</strong> If multiple versions exist, <code><</code> and <code>></code> buttons appear below the message. Use these buttons, or the <code>Left</code> and <code>Right Arrow Keys</code> on your keyboard, to cycle through the different responses.</li>
+                <li><strong>Browse:</strong> If multiple versions exist, <code>&lt;</code> and <code>&gt;</code> buttons appear below the message. Use these buttons, or the <code>Left</code> and <code>Right Arrow Keys</code> on your keyboard, to cycle through the different responses.</li>
                 <li><strong>Regenerating:</strong> To generate a new response variation, click the refresh icon (⟳) below the message. Alternatively, if you are on the last available variant, pressing the <code>Right Arrow Key</code> will also trigger a regeneration of the AI's last response.</li>
                 <li><strong>Continuing a Response:</strong> Next to the regenerate icon, you'll find a continue button (»). Clicking it continues the previous AI message in its original context. The app asks the model to repair a cut-off word, sentence, dialogue line, quotation, or formatting marker before adding new content, and merges the result without inserting an unwanted space inside a repaired word.</li>
             </ul>
