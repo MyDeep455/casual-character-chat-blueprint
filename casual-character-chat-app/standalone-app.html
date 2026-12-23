@@ -21314,16 +21314,18 @@ function mergeContinuationText(originalText, continuationText) {
 //
 // All of them are uncensored versions (abliterated: the model's habit of
 // refusing is taken out of its weights). A replacement has to be one as well.
+// The three in a list come from different model families, so that each writes
+// in its own way (NVIDIA's Nemotron Bolt is a Gemma 4 too).
 const WLLAMA_CDN = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/';
 const ON_DEVICE_MODEL_PREFIX = 'on-device/';
 const ON_DEVICE_MODELS_BY_DEVICE = {
     computer: [
         { id: 'on-device/qwen3.5-4b', name: 'Qwen3.5 4B', icon: '🖥️', sizeGb: 2.8, nCtx: 8192,
           url: 'https://huggingface.co/darrellbest/Qwen3.5-4B-Heretic-GGUF/resolve/main/Qwen3.5-4B-Heretic-Q4_K_M.gguf' },
-        { id: 'on-device/nemotron-bolt-e4b', name: 'Nemotron Bolt E4B', icon: '🖥️', sizeGb: 4.2, nCtx: 8192,
-          url: 'https://huggingface.co/grumd0/Nemotron-3.5-Bolt-E4B-Heretic-GGUF/resolve/main/Nemotron-3.5-Bolt-E4B-Heretic-UD-Q3_K_XL.gguf' },
-        { id: 'on-device/nemotron-bolt-e2b', name: 'Nemotron Bolt E2B', icon: '🖥️', sizeGb: 3.4, nCtx: 8192,
-          url: 'https://huggingface.co/mradermacher/NVIDIA-Nemotron-3.5-Bolt-E2B-Abliterated-i1-GGUF/resolve/main/NVIDIA-Nemotron-3.5-Bolt-E2B-Abliterated.i1-Q4_K_M.gguf' },
+        { id: 'on-device/gemma-4-e4b', name: 'Gemma 4 E4B', icon: '🖥️', sizeGb: 4.3, nCtx: 8192,
+          url: 'https://huggingface.co/SC117/gemma-4-E4B-it-heretic-QAT-GGUF/resolve/main/gemma-4-E4B-it-heretic-QAT-UD-Q4_K_XL.gguf' },
+        { id: 'on-device/ministral-3-3b', name: 'Ministral 3 3B', icon: '🖥️', sizeGb: 2.5, nCtx: 8192,
+          url: 'https://huggingface.co/Abiray/Huihui-Ministral-3B-Instruct-2512-abliterated-GGUF/resolve/main/Huihui-Ministral-3B-Abliterated-Q5_K_M.gguf' },
     ],
     phone: [
         { id: 'on-device/lfm3-1.7b', name: 'LFM3 1.7B', icon: '📱', sizeGb: 1.1, nCtx: 8192,
@@ -21343,7 +21345,9 @@ const ON_DEVICE_MODELS = ON_DEVICE_MODELS_BY_DEVICE[IS_PHONE_OR_TABLET ? 'phone'
 const RETIRED_ON_DEVICE_FILES = [
     'tencent_Hunyuan-1.8B-Instruct-Q4_K_M.gguf',
     'Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
-    // The standard, censored versions of the models above.
+    'NVIDIA-Nemotron-3.5-Bolt-E2B-Abliterated.i1-Q4_K_M.gguf',
+    'Nemotron-3.5-Bolt-E4B-Heretic-UD-Q3_K_XL.gguf',
+    // Standard, censored versions.
     'Qwen3.5-4B-Q4_K_M.gguf',
     'NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q3_K_XL.gguf',
     'NVIDIA-Nemotron-3.5-Bolt-E2B-BF16.i1-Q4_K_M.gguf',
