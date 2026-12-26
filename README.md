@@ -10,7 +10,7 @@ Create your own AI characters, start role-playing chats, and keep full control o
 
 1. **Download** — Click the green **<> Code** button above and select **Download ZIP**, then extract it.
 2. **Open the app** — On **desktop**: double-click `index.html`. On **mobile**: open the **standalone HTML file** instead (or use a live server app), as smartphones block linked CSS/scripts when opening HTML files directly.
-3. **Add your API key** — In the app, go to **⚙️ Global App Settings** and paste your API key from a provider - e.g., [OpenRouter](https://openrouter.ai). Done!
+3. **Add your API key** — In the app, click **Settings** and paste your API key from a provider - e.g., [OpenRouter](https://openrouter.ai). Done!
 
 ---
 
@@ -46,25 +46,24 @@ This is the first screen you see when you open the app. From here, you can acces
 
 ### The Top Bar (Header)
 
-The header provides access to the app's main functions:
+The header provides access to the app's main functions. It stays in place while you scroll through your characters:
 
-* **🤖 + Create Character:** Click this to open the Character Editor and start building a new AI character from scratch.
-* **🎭 Manage Personas:** This opens a panel where you can create and manage your different user profiles, or "Personas." A Persona defines who *you* are in a chat.
-* **⚙️ Global App Settings:** This is where you enter your API key and manage your list of available AI models and providers.
-* **⬆️ Import / ⬇️ Export:** These buttons allow you to save your entire collection (characters, personas, and app settings) into a single `.json` file for backup or migration.
-* **❓Help & FAQ:** This button opens the detailed help and FAQ document.
-* **🔒 Privacy & Terms:** Opens the Privacy Policy and Terms of Use.
+* **Create Character:** Click this to open the Character Editor and start building a new AI character from scratch.
+* **Browse:** Opens the Character Card Browser on the web, where you can search free character cards from chub.ai, Character Tavern and JanitorAI and import them into your collection.
+* **Personas:** This opens a panel where you can create and manage your different user profiles, or "Personas." A Persona defines who *you* are in a chat.
+* **Settings:** This is where you enter your API key and manage your list of available AI models and providers.
+* **Import / Export:** These buttons allow you to save your entire collection (characters, personas, and app settings) into a single `.json` file for backup or migration.
+* **Bright or dark design:** The button with the sun (or the moon) switches the whole app between the dark design, which is the default, and a bright one. The chat colours are kept separately for each.
+
+At the bottom of the screen, **Help & FAQ** opens the detailed help document, and **Privacy & Terms** the Privacy Policy and Terms of Use.
 
 ### ⭐ The Favorites Bar
 
 This bar gives you quick access to your most-used characters. To add a character, simply hover over their card in the main list and click the star icon (★).
 
-### 🔎 The Search Bars
+### 🔎 The Search Field
 
-To find specific characters quickly, the app features two separate search bars:
-
-* **Search Name:** Filters the character list in real-time as you type a character's name.
-* **Search Tag:** Filters the list based on the tags you've assigned to your characters in the character editor.
+The search field in the header filters the character list in real-time as you type. It looks for your text both in the names of your characters and in the tags you've assigned to them in the character editor.
 
 ### The Character List & Cards
 
@@ -99,8 +98,8 @@ After clicking on a character card, you land on their personal dashboard, the hu
 
 This section lists all separate chat sessions with this character.
 
-* **+ Start new Chat:** Begins a new conversation. If scenarios exist, you'll be prompted to choose one or start an empty chat.
-* **Chat Entries:** Each saved chat can be individually **Renamed** or **Deleted**.
+* **+ Start new Chat:** Begins a new conversation. A window with two tabs opens: **📜 Scenarios** lists the scenarios of this character, **🎲 Games** holds ready-made games that work with every character (Dice Quest, Whodunit, Forbidden Words, 20 Questions, Truth or Dare, Trivia Quiz, Riddle Challenge and more). You can also simply start an empty chat.
+* **Chat Entries:** The **⋯** button at the end of an entry opens its menu: **Move** it into a chat group, **Copy** the whole chat to your clipboard, **Rename** or **Delete** it.
 
 ---
 
@@ -145,33 +144,33 @@ This is where the magic happens. The chat screen is designed to be immersive and
 
 ### The Chat Header
 
-The top bar provides context and quick access to important features:
+The top bar provides context and quick access to important features. On phones, Chat Memories, Persona, Group Chat, Music and Ambient Effects are in the **⋯** menu:
 
 * **← Back Arrow:** Returns you to the character's chat dashboard.
-* **Participant Icons:** In a group chat, icons of all participants appear here. Click an icon to remove that character.
-* **Token Info (ℹ️):** Hover to see an estimate of the tokens being used in the current context.
+* **Participant Icons:** In a group chat, icons of all participants appear here. To change who takes part, use the 👥 button.
+* **Token Info (ℹ️):** Hover to see an estimate of the tokens your next message will send, how many the last reply really used, and (with OpenRouter) what this chat has cost so far, including suggestions, summaries, pictures and stopped replies.
 * **Chat Memories (🧠):** Opens a text field for persistent, high-priority notes for this chat session. Notes are sent with every AI request — ideal for facts or constraints the AI tends to forget. Inside this panel, the **✨ Auto-summarize Chat** button generates a summary of the current conversation using an AI model of your choice, and appends it to your notes automatically.
-* **Add Participant (👥):** Opens a menu to add another character to the conversation.
+* **Group Chat (👥):** Opens a list of your characters with a tick box each. Tick the ones that should take part, untick the ones that should leave.
 * **Select Persona (🎭):** Allows you to choose one of your user profiles for the chat. You can unselect it at any time by clicking the button again.
 * **Settings (⚙️):** Toggles the settings panel for live customization.
-* **Mood (😊):** Set a mood for the character in the current chat session. A picker opens with presets — *Happy, Sad, Angry, Nervous, Flirty, Tired, Curious, Scared, Bored* — plus a "None / Clear" option. The mood is injected into every AI request, subtly shaping how the character speaks and reacts. The button icon shows the currently active mood emoji.
-* **Ambient Effects (✨):** Opens the particle effects picker. Choose from *Snow, Rain, Sparks, Fireflies, Sakura, Fog, Steam, Aurora, Leaves,* or *Darkness*, and control intensity with a slider. The effect is saved on the character card and activates automatically on every chat open. Select "None" to disable.
+* **Mood (😊):** Set a mood for the character in the current chat session: *Happy, Sad, Angry, Excited, Nervous, Flirty, Tired, Curious, Scared* or *Bored*. *No Mood* removes it. The AI is told the mood with every message, and the character shows it in how they talk, move and react. In a World chat it is the mood of the scene. The button icon shows the currently active mood.
+* **Ambient Effects (✨):** Opens the particle effects picker. Choose from *Snow, Rain, Sparks, Fireflies, Sakura, Fog, Steam, Aurora, Leaves,* or *Darkness*. Three sliders set how many particles appear, how strongly they show and how fast they move. The effect is saved on the character card and activates automatically on every chat open. Select "None" to disable.
 * **Quick Swap Character (↔️):** Opens a searchable list of your other characters and worlds. Clicking one instantly moves the entire current chat session (including all message history) to that character or world and opens it. Useful for re-assigning an ongoing story without returning to the main screen. Character chats can be moved into a World and World chats to a character.
 
 ### The Settings Panel
 
 This panel lets you customize the chat's appearance and the AI's behavior on the fly:
 
-* **Appearance:** Adjust font size, message spacing, chat bubble colors & opacity, a "frosted glass" blur effect, and the character's avatar size.
+* **Appearance:** Switch between the dark and the bright design, and adjust chat width, message spacing, font size, chat bubble colors & opacity, a "frosted glass" blur effect, and the character's avatar size.
 * **AI Behavior:**
     * **AI Model:** Select the AI model for the responses from the list you configured in the global App Settings.
     * **Temperature:** The most important slider for creativity. Range is 0.1–1.0. Lower values (e.g., 0.7) are more focused; higher values (e.g., 1.0) lead to more creative and varied responses.
-* **Notification Sound:** A toggle for the sound effect when a message is received.
+* **Sound Effects:** Soft sounds for replies, sending, a natural 20, milestones, bookmarks, saved memories, branches, character swaps, errors and deleted messages. One switch for all of them; *Choose sounds* turns single ones off.
 * **Image Generation:** A toggle that shows or hides the 🎨 button on AI messages. Turning it off hides the button immediately, including on messages already on screen, and never deletes pictures you have already generated.
 * **Image Source:** Chooses who draws the picture. **Free (no API key)** costs nothing, has no limit and needs no account at all, but it queues when busy — a picture takes anywhere from about a second to a minute — and the quality is basic; only a short link is stored with the chat. **OpenRouter (uses your key)** reuses the API key from App Settings and is much faster and far better looking, at roughly $0.002 per image (about 500 pictures per dollar); those are stored inside your browser and capped at 6 per chat.
 * **Image Model:** Only shown when Image Source is OpenRouter. The model ID used for pictures, e.g. `google/gemini-3.1-flash-lite-image`. Paid image models apply strict content filters and will refuse sensitive or adult prompts — when that happens the app says so plainly and quotes the provider's own reason rather than showing a raw error. The free source applies different content rules.
 * **Reasoning Effort:** Controls how much supported OpenRouter models reason before replying. Use **Minimal** or **Low** for faster roleplay. **Off** only works on models that permit reasoning to be disabled; **Auto** uses the model/provider default. Any reasoning trace returned by the model is displayed automatically.
-* **Reply Suggestions:** A toggle for AI-generated reply suggestions. When active, two short dialogue options appear above the input field after each AI response. Suggestions are automatically regenerated after deleting messages.
+* **Reply Suggestions:** A toggle for AI-generated reply suggestions. When active, two short dialogue options appear above the input field after each AI response. A click elsewhere puts them away, a click into the message box brings them back. Suggestions are automatically regenerated after deleting messages.
 * **Suggestions Model:** A dropdown to choose a dedicated AI model just for reply suggestions (independent of your main chat model). **Tip:** use a free or cheap model here to avoid unnecessary API costs.
 * **Text-to-Speech (TTS):** A toggle that enables the browser's built-in text-to-speech for AI responses. When active, each new message is automatically read aloud once it finishes generating. A **Voice** dropdown lets you pick from all voices installed on your device. Uses the Web Speech API — no external service or API key needed.
 * **Background Music:** A text field to paste a direct link to an audio file (e.g., an `.mp3`) for looping background music. Per-session override of the Music URL set in the character editor, stored in local storage. Clear the field to stop the music.
@@ -190,7 +189,8 @@ This panel lets you customize the chat's appearance and the AI's behavior on the
 ### The Input Area
 
 * **💬 Character vs. 📖 Narrator:** Use the `Character` button for standard dialogue and the `Narrator` button for third-person, omniscient narration.
-* **Stopping a Response (🟥):** A red stop button appears while the AI is generating a response. Click it to cancel the request immediately.
+* **Rolling Dice (🎲):** The dice in the message box (on phones: **Roll Dice** in the ⋯ menu) rolls a 20-sided dice and sends the result to the chat. Type what you try first, e.g. `I climb over the wall`, and the dice decides how that turns out. `/roll I climb over the wall` does the same.
+* **Stopping a Response (🟥):** A red stop button appears while the AI is generating a response. Click it to cancel the request immediately. On a computer, `Esc` does the same.
 * **Empty Submission:** Clicking either send button with an empty input field prompts the AI to continue the story based on the last message.
 
 ---
@@ -201,7 +201,7 @@ While characters are the AI entities you talk to, a **Persona** is a reusable pr
 
 ### Managing Your Personas
 
-* Click the **🎭 Manage Personas** button on the main screen to open the management window.
+* Click the **Personas** button on the main screen to open the management window.
 * From here, you can **Create**, **Edit**, and **Delete** your personas.
 * The Persona Editor includes fields for a name, description, avatar URL, and a live token counter.
 
@@ -216,8 +216,7 @@ While characters are the AI entities you talk to, a **Persona** is a reusable pr
 
 You can turn any conversation into a group chat with multiple AI characters.
 
-* **Adding Participants:** Click the **Add Participant (👥)** button in the chat header to open a selection screen and add any of your other characters to the chat.
-* **Removing Participants:** Click the small icon of a character in the chat header to remove them.
+* **Adding and Removing Participants:** Click the **Group Chat (👥)** button in the chat header, tick the characters that should take part, untick the ones that should leave, and confirm.
 * **Addressing Specific Characters:** Click the input field to see tag suggestions for all participants appear above it. Click a tag to select that character — all your messages will go to them until you deselect. You can also type `/` followed by the character's name manually (e.g., `/Alice "What do you think?"`).
 
 ---
@@ -233,13 +232,13 @@ Your data is stored locally in your browser, which is great for privacy but can 
 
 Exporting creates a single `.json` file containing all your data, including uploaded images.
 
-1.  Click the **⬇️ Export** button in the main screen header.
+1.  Click the **Export** button in the main screen header.
 2.  Your browser will open a "Save File" dialog.
 3.  Choose a safe location on your computer and click "Save". That's it!
 
 ### How to Import
 
-1.  Click the **⬆️ Import** button in the header.
+1.  Click the **Import** button in the header.
 2.  Select the `.json` backup file from your computer — or import any character card (PNG/V2 or `.json`) from another character chat platform.
 3.  Confirm the import. The app will merge the data, adding new characters and personas without overwriting your existing ones.
 
@@ -287,7 +286,7 @@ A: This happens if your browser's site data was deleted. This can be caused by b
 
 ### Step 3: Connect Your API Key
 
-1.  In Casual Character Chat, click **⚙️ Global App Settings** on the main screen.
+1.  In Casual Character Chat, click **Settings** on the main screen.
 2.  Paste your key into the **"Default API Key (OpenRouter)"** field.
 3.  Click **Save Settings**. You're done — start chatting!
 

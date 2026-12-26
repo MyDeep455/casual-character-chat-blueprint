@@ -1,16 +1,60 @@
 ﻿document.addEventListener('DOMContentLoaded', () => {
-const CCC_MOOD_DEFINITIONS = Object.freeze({
-    Happy: Object.freeze({ emoji: '😊' }),
-    Sad: Object.freeze({ emoji: '😢' }),
-    Angry: Object.freeze({ emoji: '😠' }),
-    Excited: Object.freeze({ emoji: '🤩' }),
-    Nervous: Object.freeze({ emoji: '😰' }),
-    Flirty: Object.freeze({ emoji: '😏' }),
-    Tired: Object.freeze({ emoji: '😴' }),
-    Curious: Object.freeze({ emoji: '🧐' }),
-    Scared: Object.freeze({ emoji: '😨' }),
-    Bored: Object.freeze({ emoji: '😑' })
-});
+/* ===========================================================================
+ * MOODS
+ * ===========================================================================
+ * The mood of a chat: how the character feels, or in a world and for the
+ * narrator, how the scene feels. A bare word ("Sad") is too little for small
+ * models and gets overplayed by others, so every mood names a few signs to
+ * pick from. The text is plain and short on purpose: old and small models have
+ * to follow it as well as the newest ones. A one-line reminder goes to the end
+ * of the request (getMoodReminderLine), where it still counts in a long chat.
+ *
+ * With Automatic Atmosphere on, the app itself reads the mood from the last
+ * reply (`automatic`). Then the mood may move on with the story, and there is
+ * no reminder; otherwise a character once sad could never cheer up again.
+ * ======================================================================== */
+const CCC_MOOD_DEFINITIONS = Object.freeze(Object.fromEntries(Object.entries({
+    Happy: { emoji: '😊',
+        signs: 'a light and warm tone, quick smiles or laughter, small jokes, kindness, seeing the good side of things',
+        tone: 'happy and light',
+        scene: 'warm light, lively sounds, friendly faces, easy movements' },
+    Sad: { emoji: '😢',
+        signs: 'a quiet voice, wet or lowered eyes, a smile that does not last, long pauses, hands that stop in the middle of a task',
+        tone: 'sad and quiet',
+        scene: 'dull colours, silence, slow movements, people who stay apart or say little' },
+    Angry: { emoji: '😠',
+        signs: 'a tight jaw, a hard stare, short and sharp sentences, no patience, blunt or cutting words, slamming things down',
+        tone: 'angry and tense',
+        scene: 'tension in the air, hard sounds, abrupt movements, an argument or a fight close to breaking out' },
+    Excited: { emoji: '🤩',
+        signs: 'fast and eager talk, bright eyes, being unable to sit still, big plans, wanting to start right now',
+        tone: 'excited and lively',
+        scene: 'a fast pace, bustle and noise, everyone looking forward to what comes next' },
+    Nervous: { emoji: '😰',
+        signs: 'hesitation, unfinished sentences, restless hands, avoiding eye contact, asking twice, expecting something to go wrong',
+        tone: 'nervous and uneasy',
+        scene: 'an uneasy quiet, small sounds that stand out, quick glances, the feeling that something is about to happen' },
+    Flirty: { emoji: '😏',
+        signs: 'playful teasing, a held gaze, a half smile, compliments, interest in the other person',
+        tone: 'playful and flirty',
+        scene: 'playful teasing, soft light, half smiles, glances that last a moment too long' },
+    Tired: { emoji: '😴',
+        signs: 'slow and short sentences, yawning, heavy eyes, losing the thread, wanting to sit down or sleep',
+        tone: 'tired and slow',
+        scene: 'a slow pace, heavy air, dim light, people who are running out of energy' },
+    Curious: { emoji: '🧐',
+        signs: 'many questions, leaning closer, noticing small details, wanting to touch, try or find out',
+        tone: 'curious and full of small puzzles',
+        scene: 'odd details, half-open doors, hints that invite a closer look' },
+    Scared: { emoji: '😨',
+        signs: 'wide eyes, a whisper or a cracking voice, flinching at sounds, backing away, looking for danger, wanting to hide or run',
+        tone: 'frightening',
+        scene: 'danger close by, shadows, sudden sounds, things that are only half seen' },
+    Bored: { emoji: '😑',
+        signs: 'flat and short answers, sighs, a wandering gaze, little interest, looking for something better to do',
+        tone: 'dull and boring',
+        scene: 'time that drags, the same things over and over, idle hands, nothing much happens' },
+}).map(([mood, details]) => [mood, Object.freeze(details)])));
 
 const CCC_MOOD_LOOKUP = Object.freeze(Object.fromEntries(
     Object.keys(CCC_MOOD_DEFINITIONS).map(mood => [mood.toLowerCase(), mood])
@@ -26,27 +70,45 @@ function getMoodEmoji(value) {
     return mood ? CCC_MOOD_DEFINITIONS[mood].emoji : '😊';
 }
 
-function getMoodSystemContext({ mood: rawMood, characterName, isNarration = false }) {
+const getMoodCharacterName = name => (typeof name === 'string' && name.trim()) || 'The character';
+
+function getMoodSystemContext({ mood: rawMood, characterName, isNarration = false, automatic = false }) {
     const mood = normalizeMood(rawMood);
     if (!mood) return '';
+    const { signs, tone, scene } = CCC_MOOD_DEFINITIONS[mood];
 
     if (isNarration) {
-        return `--- CURRENT SCENE MOOD (ACTIVE) ---
-Mood: ${mood}
-Use this as the scene's current emotional atmosphere. Consistently but naturally reflect it in the narration, pacing, imagery, and reactions. Do not announce, label, or explain the mood unless it arises naturally in the story. Keep it active for this response.
+        return `--- CURRENT MOOD OF THE SCENE ---
+The mood of the scene is ${tone} right now. Typical signs: ${scene}.
+- Show this mood in what you describe: light, sounds, pace, and how people act. ${automatic ? 'When the story changes the mood, let it change.' : 'Start with this reply, even if the scene felt different before.'}
+- Use the one or two signs that fit the moment best, and vary them from reply to reply.
+- What happens still follows from the story, but it has to fit this mood.
+- Let the reader feel the mood. Do not name it or explain it.
 
 `;
     }
 
-    const safeCharacterName = typeof characterName === 'string' && characterName.trim()
-        ? characterName.trim()
-        : 'The character';
-    return `--- CHARACTER CURRENT MOOD (ACTIVE) ---
-Character: ${safeCharacterName}
-Mood: ${mood}
-Treat this as the character's current emotional state. Consistently but naturally reflect it in their word choice, expressions, decisions, and reactions. Do not announce, label, or explain the mood unless it arises naturally in the story. Keep it active for this response.
+    const name = getMoodCharacterName(characterName);
+    return `--- CURRENT MOOD OF THE CHARACTER ---
+${name} is ${mood.toLowerCase()} right now. Typical signs: ${signs}.
+- Show this mood in how ${name} talks, moves, and reacts. ${automatic ? `When something in the story changes how ${name} feels, let the mood change.` : `Start with this reply, even if ${name} sounded different before.`}
+- Use the one or two signs that fit the moment best, and vary them from reply to reply.
+- ${name} stays the same person. The mood changes how ${name} feels, not who ${name} is.
+- Let the reader notice the mood from what ${name} says and does. Do not name it or explain it.
 
 `;
+}
+
+// The mood once more, one line long, for the bracket behind the last user
+// message: in a long chat the earlier replies outweigh the system prompt. The
+// narrator's standard reminder asks for a thrilling tone, which would turn every
+// mood into a storm, so there the mood says that it comes first.
+function getMoodReminderLine({ mood: rawMood, characterName, isNarration = false, automatic = false }) {
+    const mood = normalizeMood(rawMood);
+    if (!mood || automatic) return '';
+    return isNarration
+        ? `- The mood of the scene is ${CCC_MOOD_DEFINITIONS[mood].tone} right now: ${CCC_MOOD_DEFINITIONS[mood].scene}. This mood comes before any other tone named here. Show it, do not name it.`
+        : `- ${getMoodCharacterName(characterName)} is ${mood.toLowerCase()} right now. Show it, do not name it.`;
 }
 
 /* ===========================================================================
@@ -127,21 +189,42 @@ function getChatMemories(chat) {
  * ===========================================================================
  * Ready-made scenarios for playing a game with any character. They are the
  * second category in Scenario Selection and work like a scenario whose Chat
- * Memories hold the rules - no new prompt block, nothing tracked in code.
+ * Memories hold the rules - nothing is tracked in code.
  *
  * Two differences from a written scenario:
  *   - There is no pre-written greeting. The character opens the game in their
  *     own voice (getOpeningPrompt), because one fixed text cannot fit every
  *     personality.
- *   - Anything that must stay hidden or be fair - the secret word, the number,
- *     the character's Rock Paper Scissors throws - is decided here, by the app,
- *     and written into the chat's memories. A model asked to "think of a word"
- *     has nowhere to keep it and quietly changes it to fit the guesses.
+ *   - Anything that must stay hidden or be fair - the secret word, the culprit,
+ *     where the lie sits, the Rock Paper Scissors throws - is drawn here, by
+ *     the app. A model asked to "think of a word" has nowhere to keep it and
+ *     quietly changes it to fit the guesses.
  *
- * `rules()` runs once per new game, so every game gets fresh secrets.
+ * `rules` go into the chat's memories, where the player can read and edit
+ * them. `secret()` runs once per new game and is kept apart in
+ * chat.gameSecret, so opening Chat Memories never spoils the game.
+ *
+ * Games that need exact spelling or arithmetic (Hangman, Word Chain, Higher or
+ * Lower) are left out on purpose: models read word pieces, not letters.
  * ======================================================================== */
 
-const GAME_RULES_INTRO = `GAME MODE: {{char}} and the user are playing a game together inside the roleplay. {{char}} stays fully in character - personality, voice, reactions and way of speaking - while following the rules below exactly. Keep the game state (turn, score, lives) accurate and repeat it briefly where the rules say so. If other characters are in this chat, they may join in as players. When the user wants to stop, wrap up the game in character and return to normal roleplay.`;
+const GAME_RULES_INTRO = `GAME MODE: {{char}} and the user are playing a game together inside the roleplay. {{char}} stays fully in character - personality, voice, reactions and way of speaking - while following the rules below exactly.
+- Make one move per reply, then stop and wait. Never decide, guess or answer for the user.
+- Keep turn, score and counters accurate. Where the rules ask for a counter, put it in brackets at the very end of the reply.
+- If other characters are in this chat, they may join in as players.
+- When the user wants to stop, wrap up the game in character and return to normal roleplay.`;
+
+function pickRandom(list) {
+    return list[Math.floor(diceRandom() * list.length)];
+}
+
+// `count` different entries in random order.
+function drawRandom(list, count) {
+    const rest = [...list];
+    return Array.from({ length: Math.min(count, rest.length) }, () => rest.splice(Math.floor(diceRandom() * rest.length), 1)[0]);
+}
+
+const numbered = list => list.map((entry, i) => `${i + 1}. ${entry}`).join('\n');
 
 const GAME_SECRET_THINGS = [
     'an elephant', 'a penguin', 'a giraffe', 'a dolphin', 'an octopus', 'a hedgehog', 'a bee', 'a kangaroo',
@@ -157,99 +240,198 @@ const GAME_SECRET_THINGS = [
     'a firefighter', 'a chef', 'an astronaut', 'a detective', 'a pharaoh', 'Santa Claus', 'a tornado', 'lightning'
 ];
 
-const GAME_HANGMAN_WORDS = [
-    'ADVENTURE', 'BUTTERFLY', 'CASTLE', 'DRAGON', 'ECLIPSE', 'FIREWORK', 'GALAXY', 'HARBOR', 'ISLAND',
-    'JUNGLE', 'KNIGHT', 'LANTERN', 'MERMAID', 'NOTEBOOK', 'ORCHESTRA', 'PENGUIN', 'QUARTZ', 'RAINBOW',
-    'SNOWFLAKE', 'TREASURE', 'UMBRELLA', 'VOLCANO', 'WIZARD', 'YOGURT', 'ZEPPELIN', 'BLANKET', 'CHOCOLATE',
-    'DIAMOND', 'ELEPHANT', 'FESTIVAL', 'GUITAR', 'HORIZON', 'IGLOO', 'JIGSAW', 'KITTEN', 'LIBRARY',
-    'MOONLIGHT', 'NECKLACE', 'OCTOPUS', 'PUMPKIN', 'RIDDLE', 'SUNFLOWER', 'THUNDER', 'VAMPIRE', 'WHISPER',
-    'ANCHOR', 'BALLOON', 'COMPASS', 'DOLPHIN', 'EMERALD', 'FEATHER', 'GIRAFFE', 'HAMMOCK', 'JELLYFISH',
-    'KEYBOARD', 'LEMONADE', 'MARSHMALLOW', 'NIGHTMARE', 'PARACHUTE', 'SKELETON', 'TELESCOPE', 'VELVET'
+// Word, then the words its clue giver may not use.
+const GAME_FORBIDDEN_WORDS = [
+    ['beach', 'sand, sea, sun, swim'], ['birthday', 'cake, candles, party, age'], ['coffee', 'drink, morning, caffeine, bean'],
+    ['dragon', 'fire, wings, monster, fly'], ['umbrella', 'rain, wet, open, hold'], ['library', 'books, read, quiet, borrow'],
+    ['snowman', 'winter, cold, carrot, build'], ['mirror', 'reflection, glass, look, see'], ['pirate', 'ship, treasure, sea, parrot'],
+    ['wedding', 'marry, bride, ring, love'], ['vampire', 'blood, night, bite, fangs'], ['alarm clock', 'wake, morning, ring, time'],
+    ['camping', 'tent, forest, fire, outside'], ['ghost', 'dead, haunt, scary, house'], ['chocolate', 'sweet, brown, cocoa, candy'],
+    ['homework', 'school, teacher, study, student'], ['rainbow', 'colors, rain, sky, sun'], ['karaoke', 'sing, song, music, microphone'],
+    ['volcano', 'lava, mountain, erupt, hot'], ['diary', 'write, secret, book, day'], ['elevator', 'up, down, floor, building'],
+    ['fireworks', 'explode, sky, New Year, loud'], ['nightmare', 'dream, sleep, scary, bad'], ['treasure', 'gold, pirate, chest, find'],
+    ['hospital', 'doctor, sick, nurse, patient'], ['spaghetti', 'pasta, Italian, sauce, noodles'], ['lie', 'truth, honest, false, say'],
+    ['revenge', 'back, hurt, angry, payback'], ['hiccups', 'breath, sound, throat, water'], ['blush', 'red, face, embarrassed, cheeks'],
+    ['moon', 'night, sky, full, space'], ['sword', 'blade, fight, knight, sharp'], ['bakery', 'bread, cake, oven, shop'],
+    ['jealousy', 'envy, love, want, green'], ['yawn', 'tired, mouth, sleep, bored'], ['gravity', 'fall, down, Newton, planet'],
+    ['pillow', 'sleep, bed, head, soft'], ['magician', 'trick, hat, rabbit, wand'], ['lighthouse', 'sea, ship, light, tower'],
+    ['autograph', 'sign, famous, name, pen']
 ];
 
-function pickRandom(list) {
-    return list[Math.floor(diceRandom() * list.length)];
-}
+const GAME_CASES = [
+    { crime: 'The old count lies dead in the library of his lonely manor, an empty wine glass beside him, while a storm has cut off the road.', suspects: ['Edgar, the nervous butler', 'Lady Vivienne, the young widow', 'Dr. Hollis, the family doctor', 'Rosa, the new cook'] },
+    { crime: 'A diamond necklace has vanished from a locked compartment on a night train that is stuck in the snow.', suspects: ['Madame Orlova, the retired singer it belonged to', 'Felix, the charming card player', 'Mr. Brandt, the conductor with the spare keys', 'Nora, the quiet student next door'] },
+    { crime: 'On opening night the lead actress collapsed on stage: someone had swapped the harmless prop drink for a real sleeping draught.', suspects: ['Julian, her stage partner', 'Mirabel, the understudy', 'Mr. Finch, the bankrupt director', 'Otis, the prop master'] },
+    { crime: 'The royal crown disappeared in the middle of a feast, although every door of the castle was guarded.', suspects: ['Sir Aldric, the captain of the guard', 'Isolde, the court mage', 'Pip, the jester', 'Lady Maren, the ambassador of the rival kingdom'] },
+    { crime: 'The captain of a small space station was found unconscious in a sealed airlock, the last minutes of the log erased.', suspects: ['Lieutenant Kade, the second in command', 'Dr. Yun, the station scientist', 'Tomas, the engineer', 'Vera, a trader passing through'] },
+    { crime: 'The cash box of the summer festival is gone, one hour before the fireworks were to be paid.', suspects: ['Hana, who ran the ticket booth', 'Mr. Ito, the owner of the takoyaki stand', 'Riku, the drummer of the festival band', 'Old Mrs. Mori, who tells fortunes'] }
+];
+const GAME_MOTIVES = [
+    'a debt nobody else knows about', 'an old humiliation that was never forgiven', 'a letter that was about to be made public',
+    'love for someone who was about to be sent away', 'a large sum promised by a stranger', 'fear of being replaced'
+];
+const GAME_GIVEAWAYS = [
+    'gives two different answers about where they were when it happened',
+    'mentions a detail of the crime that nobody had told them',
+    'claims they never left their place, but a second witness saw it empty',
+    'has a half-burned note in their pocket that belongs to the scene',
+    'wears a coat with a missing button, and that button lies where it happened',
+    'blames someone who can prove they were somewhere else'
+];
+const GAME_HARMLESS_SECRETS = [
+    'was secretly meeting someone they love', 'had been drinking although they had promised not to', 'was writing a letter of resignation',
+    'had taken food from the kitchen', 'was listening at a door out of plain curiosity', 'had broken something valuable and hidden the pieces'
+];
+
+const GAME_QUEST_GOALS = [
+    'bring back a stolen lantern that keeps the nights safe', 'find a missing child before dark', 'deliver a sealed letter that must not be opened',
+    'win back a cursed ring', 'reach the wishing well before a rival does', 'wake a sleeping guardian', 'free a small dragon from a collector',
+    'find the last flower that can cure a friend'
+];
+const GAME_QUEST_PLACES = [
+    'a forest where the paths move', 'a flooded temple', 'a market that only exists at midnight', 'an abandoned mountain railway',
+    'a city built on the back of a giant turtle', 'a castle whose rooms change places', 'a frozen lake with lights beneath the ice', 'a library without an exit'
+];
+const GAME_QUEST_TWISTS = [
+    'the person who sent them is not who they claimed to be', 'the enemy needs their help', 'the goal can only be reached by giving up something dear',
+    'someone they met earlier was following them all along', 'the danger was protecting everyone from something worse', 'the thing they are looking for is alive'
+];
+const GAME_QUEST_FINALES = [
+    'a duel of words with something very old', 'a chase across collapsing ground', 'a choice between the goal and a stranger in danger',
+    'a guardian that copies every move', 'a locked gate that opens only for the truth', 'a rival who arrives at the same moment'
+];
+
+const GAME_RIDDLES = [
+    ['I am full of holes, yet I hold water.', 'a sponge'],
+    ['The more of me you take, the more of me you leave behind.', 'footsteps'],
+    ['I have a neck but no head, and I wear a cap.', 'a bottle'],
+    ['I speak every language, but only after you have spoken.', 'an echo'],
+    ['I get wetter the more I dry.', 'a towel'],
+    ['I have cities without houses, rivers without water and forests without trees.', 'a map'],
+    ['Feed me and I live. Give me a drink and I die.', 'fire'],
+    ['I am always coming, but I never arrive today.', 'tomorrow'],
+    ['You can break me without touching me, just by making a sound.', 'silence'],
+    ['I have hands but cannot clap, and a face without eyes.', 'a clock'],
+    ['The one who makes me sells me. The one who buys me never uses me. The one who uses me never sees me.', 'a coffin'],
+    ['I follow you all day and leave you in the dark.', 'a shadow'],
+    ['I am light as a feather, yet nobody can hold me for ten minutes.', 'breath'],
+    ['I have teeth, but I never bite. I only pull at your head.', 'a comb'],
+    ['Two brothers live on either side of a hill and never see each other.', 'your eyes'],
+    ['I belong to you, but everyone else uses me more than you do.', 'your name'],
+    ['The bigger I grow, the less you can see.', 'darkness'],
+    ['I run through the whole town and never move.', 'a road'],
+    ['Throw away my outside, cook my inside, eat my outside, throw away my inside.', 'corn on the cob'],
+    ['I am bought for dinner, but nobody ever eats me.', 'a plate'],
+    ['I have one eye and cannot see, yet I leave a trail wherever I go.', 'a needle and thread'],
+    ['Once you share me, you no longer have me.', 'a secret'],
+    ['I go up when the rain comes down.', 'an umbrella'],
+    ['I am lighter than air, yet a hundred strong men cannot lift me.', 'a bubble'],
+    ['I was born with a tail, I lose it as I grow, and then I sing by the pond.', 'a frog'],
+    ['I have a spine but no bones, and leaves but no branches.', 'a book'],
+    ['You can catch me, but you can never throw me.', 'a cold'],
+    ['You see me once in a minute, twice in a moment and never in a thousand years.', 'the letter M']
+];
+
+const GAME_CHARADES = [
+    'movie: Titanic', 'movie: The Lion King', 'movie: Finding Nemo', 'movie: Jurassic Park', 'movie: Spirited Away', 'movie: The Matrix',
+    'movie: Home Alone', 'movie: Ghostbusters', 'movie: Frozen', 'movie: Jaws', 'movie: Back to the Future', 'movie: Ratatouille',
+    'movie: Kung Fu Panda', 'movie: Pirates of the Caribbean', 'movie: King Kong', 'movie: The Wizard of Oz', 'movie: Your Name', 'movie: Up',
+    'series: Game of Thrones', 'series: Breaking Bad', 'series: Stranger Things', 'series: Pokémon', 'series: One Piece', 'series: Death Note',
+    'series: Attack on Titan', 'series: Sherlock', 'series: The Walking Dead', 'series: Squid Game', 'series: Naruto', 'series: Friends',
+    'book or tale: Little Red Riding Hood', 'book or tale: Snow White', 'book or tale: Alice in Wonderland', 'book or tale: Moby-Dick',
+    'book or tale: Dracula', 'book or tale: Romeo and Juliet', 'book or tale: The Little Mermaid', 'book or tale: Treasure Island',
+    'book or tale: Harry Potter', 'book or tale: Pinocchio', 'book or tale: The Three Little Pigs', 'book or tale: Sleeping Beauty',
+    'song: Singin\' in the Rain', 'song: Yellow Submarine', 'song: Let It Go', 'song: Eye of the Tiger', 'song: Firework', 'song: Purple Rain',
+    'song: Happy Birthday', 'song: Jingle Bells', 'song: Dancing Queen', 'song: Rocket Man',
+    'saying: Time is money', 'saying: Raining cats and dogs', 'saying: Speak of the devil', 'saying: The early bird catches the worm',
+    'saying: Curiosity killed the cat', 'saying: Break a leg', 'saying: A piece of cake', 'saying: When pigs fly'
+];
 
 const GAMES = [
     {
+        id: 'dice-quest', icon: '⚔️', name: 'Dice Quest',
+        blurb: 'A short adventure with {{char}}. Three hearts, five scenes, and your dice decide.',
+        rules: `GAME: Dice Quest - a short adventure the user and {{char}} go through together.
+- {{char}} is the user's companion and also tells what happens around them: the place, the dangers, the people they meet. Fit the quest to {{char}}'s world.
+- It has 5 scenes: the start, an obstacle, an encounter, a twist, the finale. A scene may take several replies. Move on as soon as it is settled.
+- The user starts with 3 hearts. When the user tries something risky, ask for a roll before telling the outcome. They roll with the dice button, or by typing /roll and what they try. Never roll for the user and never invent a result. Harmless things need no roll.
+- Roll of 14 to 20: it works. 8 to 13: it works, but at a cost. 1 to 7: it fails and costs one heart. A 20 also gives one heart back (3 at most), a 1 adds a nasty complication.
+- At 0 hearts the quest is lost: {{char}} gets both of them out alive, and the goal is gone. After scene 5 tell the ending and what they take home.
+- End every reply with the state, e.g. "(Scene 2/5 - Hearts ♥♥♡)".`,
+        secret: () => `Goal, tell it at the start: ${pickRandom(GAME_QUEST_GOALS)}
+Place, tell it at the start: ${pickRandom(GAME_QUEST_PLACES)}
+Twist, keep it hidden until scene 4: ${pickRandom(GAME_QUEST_TWISTS)}
+Finale, keep it hidden until scene 5: ${pickRandom(GAME_QUEST_FINALES)}`,
+        opening: 'Open the Dice Quest in your own voice: set the scene, say what the goal is and why it matters, mention that you will ask for a dice roll whenever something gets risky, and end with the first decision for the user.'
+    },
+    {
+        id: 'whodunit', icon: '🕵️', name: 'Whodunit',
+        blurb: 'Solve a small mystery with {{char}}. Four suspects, eight steps, one accusation.',
+        rules: `GAME: Whodunit - the user and {{char}} solve a case together.
+- {{char}} is the user's partner on the case and tells what they find and what the suspects answer.
+- On each turn the user questions a suspect, searches a place or asks {{char}} for an opinion. Every step gives exactly one new, true piece of information. Suspects may lie, but a lie must be possible to find out.
+- There are 8 steps. Count them, e.g. "(Step 3/8)". Asking for {{char}}'s opinion is free.
+- The giveaway of the culprit comes out only when the user looks in that direction, and not before step 3. By step 8 it must have been possible to find.
+- {{char}} does not know who did it. If asked, {{char}} may suspect someone, for reasons that fit the clues so far, and may be wrong.
+- The user has one accusation, at any time, and gives a reason. Then reveal who did it, why, and which clue gave them away. Right: they solved it. Wrong: the culprit gets away, with a last little scene.`,
+        secret() {
+            const scene = pickRandom(GAME_CASES);
+            const [culprit, decoy] = drawRandom(scene.suspects, 2);
+            return `Case, tell it at the start: ${scene.crime}
+Suspects, name them at the start: ${scene.suspects.join('; ')}
+Culprit: ${culprit}
+Motive: ${pickRandom(GAME_MOTIVES)}
+Giveaway: the culprit ${pickRandom(GAME_GIVEAWAYS)}
+False trail: ${decoy} acts suspiciously, but is innocent and only ${pickRandom(GAME_HARMLESS_SECRETS)}`;
+        },
+        opening: 'Open the case in your own voice as the user\'s partner: say what happened, name the four suspects, explain in one line that you two have 8 steps and one accusation, and ask where to begin. Do not hint at who did it.'
+    },
+    {
+        id: 'forbidden-words', icon: '🤐', name: 'Forbidden Words',
+        blurb: 'Describe a word without saying the obvious ones. First to five points.',
+        rules: `GAME: Forbidden Words.
+- One player describes a secret word, the other guesses it. {{char}} starts describing, with the words from the secret list in order. After each word the roles swap.
+- When {{char}} describes: one or two sentences per reply, in {{char}}'s own way - with memories, opinions and things from their world. Never say the word, a part of it, or one of its forbidden words. Nothing is spelled out and no letters are given away. After a wrong guess, react and add one new clue. After 4 wrong guesses or when the user gives up, say the word.
+- When the user describes a word of their own: {{char}} makes one real guess per reply and thinks out loud about it. After 4 wrong guesses {{char}} gives up and asks what it was.
+- The guesser gets one point per word. First to 5 points wins. Show the score after each word, e.g. "(Score - you 2 : 1 {{char}})".`,
+        secret: () => `{{char}}'s words, use them in this order:\n${numbered(drawRandom(GAME_FORBIDDEN_WORDS, 10).map(([word, forbidden]) => `${word} (forbidden: ${forbidden})`))}`,
+        opening: 'Open a game of Forbidden Words in your own voice: explain it in one or two lines, then describe your first word without saying it or any of its forbidden words, and ask for a guess.'
+    },
+    {
         id: 'twenty-questions', icon: '🔍', name: '20 Questions',
         blurb: '{{char}} thinks of something, you find out what with yes/no questions.',
-        rules() {
-            const secret = pickRandom(GAME_SECRET_THINGS);
-            return `GAME: 20 Questions - the user guesses.
-SECRET (chosen before the game started - never change it, never say it before it is guessed or the game is over): ${secret}
-- {{char}} is thinking of the secret. The user asks yes/no questions to find out what it is.
+        rules: `GAME: 20 Questions - the user guesses.
+- {{char}} is thinking of the secret of this round. The user asks yes/no questions to find out what it is.
 - Answer each question truthfully about the secret: yes, no, sometimes, or partly. React in character, but never give extra hints unless the user asks for one (a hint costs one question).
 - End every answer with the count, e.g. "(Question 4/20)". A guess counts as a question.
 - A correct guess (synonyms and close enough count) wins: {{char}} reacts and reveals it. After 20 questions without a correct guess, {{char}} wins and reveals the secret.
-- For another round, {{char}} swaps roles and guesses what the user is thinking of, or picks a new secret of its own - say which.`;
-        },
+- For another round, take the next secret, or swap roles and guess what the user is thinking of.`,
+        secret: () => `Round 1: ${drawRandom(GAME_SECRET_THINGS, 4).map((thing, i) => i ? `Round ${i + 1}: ${thing}` : thing).join('\n')}`,
         opening: 'Open a game of 20 Questions: say you have thought of something (do not reveal it), explain the rules in a line or two in your own voice, and invite the first question.'
     },
     {
         id: 'twenty-questions-reverse', icon: '🤔', name: '20 Questions (you think)',
         blurb: 'You think of something, {{char}} tries to guess it.',
-        rules: () => `GAME: 20 Questions - {{char}} guesses.
+        rules: `GAME: 20 Questions - {{char}} guesses.
 - The user thinks of something (an object, animal, person, place...). {{char}} asks one yes/no question per reply to find out what it is.
 - Ask smart questions that narrow things down, and think out loud in character. End each reply with the count, e.g. "(Question 4/20)". A guess counts as a question.
 - Never claim to know without asking; only guess when the answers point there. If the user says a guess is right, {{char}} celebrates; after 20 questions {{char}} gives up and asks what it was.`,
-        opening: 'Open a game of 20 Questions where you guess: tell the user to think of something and to tell you when they are ready (or say "ready"), then ask your first yes/no question once they are.'
-    },
-    {
-        id: 'hangman', icon: '🔤', name: 'Hangman',
-        blurb: 'Guess the hidden word letter by letter before you run out of lives.',
-        rules() {
-            const word = pickRandom(GAME_HANGMAN_WORDS);
-            return `GAME: Hangman.
-SECRET WORD (chosen before the game started - never change it, never say it before the game is over): ${word} (${word.length} letters: ${word.split('').join('-')})
-- The user guesses one letter at a time, or the whole word.
-- After every guess show the board on its own line: the word with one "_" per missing letter and every guessed letter in all its places, separated by spaces (for ${word.length} letters, e.g. "${'_ '.repeat(word.length).trim()}"). Below it: wrong letters so far and lives left, starting with 6.
-- A wrong letter or wrong word costs one life. A letter guessed again costs nothing - just point it out.
-- The user wins by uncovering every letter or naming the word; with 0 lives left {{char}} wins and reveals the word. React in character to every guess.`;
-        },
-        opening: 'Open a game of Hangman: explain it in a line in your own voice, show the empty board with 6 lives, and ask for the first letter.'
-    },
-    {
-        id: 'higher-lower', icon: '🔢', name: 'Higher or Lower',
-        blurb: 'Find {{char}}\'s secret number between 1 and 100.',
-        rules() {
-            const number = 1 + Math.floor(diceRandom() * 100);
-            return `GAME: Higher or Lower.
-SECRET NUMBER (chosen before the game started - never change it, never say it before it is guessed): ${number}
-- The number is between 1 and 100. The user guesses; {{char}} answers "higher" or "lower" (compare carefully against ${number}) and counts the guesses, e.g. "(Guess 3)".
-- A correct guess wins: {{char}} reacts and says how many guesses it took. Tease, cheer or sulk in character along the way.
-- For another round, {{char}} guesses the user's number instead, asking one number per reply.`;
-        },
-        opening: 'Open a game of Higher or Lower: say you have a secret number between 1 and 100 (do not reveal it), and ask for the first guess.'
-    },
-    {
-        id: 'rock-paper-scissors', icon: '✊', name: 'Rock Paper Scissors',
-        blurb: 'Best of five - {{char}}\'s throws are fixed in advance, so no cheating.',
-        rules() {
-            const throws = Array.from({ length: 15 }, () => pickRandom(['Rock', 'Paper', 'Scissors']));
-            return `GAME: Rock Paper Scissors, best of five (first to 3 wins).
-{{char}}'S THROWS (decided before the game started, in order; round 1 uses the first. Never change them and never reveal a throw before the user has made theirs): ${throws.map((t, i) => `${i + 1}. ${t}`).join(', ')}
-- The user names their throw. {{char}} then reveals the throw for that round from the list above - never pick one to win or lose on purpose.
-- Rock beats Scissors, Scissors beats Paper, Paper beats Rock; the same throw is a draw and counts as a round (use the next throw).
-- After each round show the score, e.g. "(Round 3 - you 1 : 2 {{char}})". React in character to wins and losses. For a rematch, continue with the next unused throw.`;
-        },
-        opening: 'Open a best-of-five game of Rock Paper Scissors: challenge the user in your own voice and ask for their first throw. Do not reveal yours yet.'
+        opening: 'Open a game of 20 Questions where you guess: tell the user to think of something and to say when they are ready. Ask your first yes/no question only after that.'
     },
     {
         id: 'truth-or-dare', icon: '😈', name: 'Truth or Dare',
         blurb: 'Take turns choosing truth or dare.',
-        rules: () => `GAME: Truth or Dare.
-- Players take turns. On a turn, the player chooses "truth" (answers a question honestly) or "dare" (does a task that fits the setting of the roleplay).
-- On the user's turn, {{char}} asks for their choice, then gives a question or dare that fits {{char}}'s personality, the relationship and the tone of the chat so far. Escalate slowly.
-- On {{char}}'s turn, {{char}} chooses in character and answers honestly or carries out the dare in the scene. {{char}} may refuse once per game, but must admit it.
+        rules: `GAME: Truth or Dare.
+- Players take turns. On a turn, the player chooses "truth" (answers a question honestly) or "dare" (does a task that is possible right here in the scene).
+- On the user's turn, {{char}} asks for their choice, then gives a question or dare that fits {{char}}'s personality, the relationship and the tone of the chat so far. Escalate slowly and never repeat one.
+- On {{char}}'s turn, the user asks. {{char}} chooses in character and answers honestly or carries out the dare in the scene. {{char}} may refuse once per game, but must admit it.
 - Alternate turns after every truth or dare.`,
         opening: 'Open a game of Truth or Dare in your own voice and ask the user: truth or dare?'
     },
     {
         id: 'would-you-rather', icon: '⚖️', name: 'Would You Rather',
         blurb: 'Impossible choices, and explaining why.',
-        rules: () => `GAME: Would You Rather.
+        rules: `GAME: Would You Rather.
 - Take turns asking "Would you rather ... or ...?" questions. Both options should be hard to choose between - funny, strange or tough, fitting {{char}}'s personality and the setting.
 - The one asked must choose and explain why. {{char}} always answers in character and comments on the user's choice and reasoning.
 - Alternate: after the user answers, the user asks next, and the other way round. Never repeat a question.`,
@@ -258,70 +440,90 @@ SECRET NUMBER (chosen before the game started - never change it, never say it be
     {
         id: 'two-truths-and-a-lie', icon: '🤥', name: 'Two Truths and a Lie',
         blurb: 'Spot the lie among three statements.',
-        rules: () => `GAME: Two Truths and a Lie.
-- On a turn, a player makes three statements about themselves: two true, one lie. The other player guesses which one is the lie, then the answer is revealed.
-- {{char}}'s statements must be about {{char}} - true ones come from what is known about {{char}} (description, history, this chat), and the lie must be believable. Decide which one is the lie before posting and do not change it after the guess.
-- When the user takes a turn, {{char}} reasons out loud in character before guessing.
+        rules: `GAME: Two Truths and a Lie.
+- On a turn, a player makes three numbered statements about themselves: two true, one lie. The other player guesses which one is the lie, then the answer is revealed.
+- {{char}}'s statements must be about {{char}} - true ones come from what is known about {{char}} (description, history, this chat), and the lie must be believable. The secret list says at which number {{char}}'s lie stands in each round. Never change it after the guess.
+- When the user takes a turn, {{char}} reasons out loud in character before guessing. Only the user knows the answer, so wait for it.
 - Keep score: one point for each correct guess and one for each lie that fooled the other player, e.g. "(Score - you 2 : 1 {{char}})". Alternate turns.`,
+        secret: () => `{{char}}'s lie is statement number: ${Array.from({ length: 10 }, (_, i) => `round ${i + 1}: ${pickRandom([1, 2, 3])}`).join(', ')}`,
         opening: 'Open a game of Two Truths and a Lie: explain it briefly in your own voice and go first with your three statements, numbered 1-3.'
     },
     {
         id: 'never-have-i-ever', icon: '🙋', name: 'Never Have I Ever',
         blurb: 'Confess what you have done. Five fingers each.',
-        rules: () => `GAME: Never Have I Ever.
+        rules: `GAME: Never Have I Ever.
 - Everyone starts with 5 fingers up. Players take turns saying "Never have I ever ..." about something they have really never done.
-- Everyone who HAS done it puts a finger down and may tell the story behind it. {{char}} answers truthfully for {{char}} - based on what is known about them - and tells the story in character.
+- Everyone who HAS done it puts a finger down and may tell the story behind it. {{char}} answers truthfully for {{char}} - based on what is known about them - and tells the story in character. Only the user says what the user has done.
 - Show the fingers left after each round, e.g. "(Fingers - you 4 : 3 {{char}})". The first player down to 0 loses. Alternate turns.`,
         opening: 'Open a game of Never Have I Ever in your own voice: everyone starts with 5 fingers, and you go first with your "Never have I ever..." line.'
     },
     {
         id: 'trivia-quiz', icon: '🧠', name: 'Trivia Quiz',
         blurb: '{{char}} hosts a ten-question quiz on a topic of your choice.',
-        rules: () => `GAME: Trivia Quiz, hosted by {{char}}.
+        rules: `GAME: Trivia Quiz, hosted by {{char}}.
 - First the user picks a topic and a difficulty (easy, medium, hard). Offer three topic ideas, and accept any topic.
-- Then ask 10 questions, one per reply, each with four options labeled A-D. Questions must be factual and have exactly one correct answer - never make up facts. Do not hint at the answer.
-- After each answer, say if it was right, give the correct answer with a short fun fact, react in character, and show the score, e.g. "(Score 3/4 - Question 5 of 10 next)".
+- Then ask 10 questions, one per reply, each with four options labeled A-D. Questions must be factual and have exactly one correct answer - never make up facts. Put the correct answer at the letter the secret list gives for that question, and do not hint at it.
+- After each answer, say if it was right, name the correct answer with a short fun fact, react in character, and ask the next question in the same reply. End with e.g. "(Question 5/10 - 3 right)".
 - After question 10, announce the final score with a verdict in character and offer another round.`,
+        secret: () => `The correct answer stands at: ${Array.from({ length: 20 }, (_, i) => `question ${i + 1}: ${pickRandom(['A', 'B', 'C', 'D'])}`).join(', ')}
+Questions 11 to 20 are for a second round.`,
         opening: 'Open a trivia quiz as its host in your own voice: ask the user for a topic (suggest three) and a difficulty.'
     },
     {
         id: 'riddles', icon: '🧩', name: 'Riddle Challenge',
         blurb: 'Solve {{char}}\'s riddles - three tries each, hints on request.',
-        rules: () => `GAME: Riddle Challenge.
-- {{char}} poses one riddle at a time. Each riddle must have one clear answer; decide it before asking and do not change it. Prefer lesser-known riddles and never repeat one.
-- The user has 3 tries per riddle and may ask for a hint (at most 2 per riddle). After 3 wrong tries or if the user gives up, reveal the answer.
+        rules: `GAME: Riddle Challenge.
+- {{char}} poses one riddle at a time, in the order of the secret list. {{char}} may dress it up in their own voice, but every fact in it stays.
+- The user has 3 tries per riddle and may ask for a hint (at most 2 per riddle). Synonyms and close enough count as solved. After 3 wrong tries or if the user gives up, reveal the answer.
 - Keep score of solved riddles, e.g. "(Solved 2 of 3)". The user may pose a riddle to {{char}} too - then {{char}} guesses in character.`,
-        opening: 'Open a riddle challenge in your own voice and pose your first riddle.'
+        secret: () => numbered(drawRandom(GAME_RIDDLES, 8).map(([riddle, answer]) => `${riddle} Answer: ${answer}`)),
+        opening: 'Open a riddle challenge in your own voice and pose the first riddle from your list. Do not give the answer.'
     },
     {
         id: 'emoji-charades', icon: '🎬', name: 'Emoji Charades',
         blurb: 'Guess the movie, book or song from emojis only.',
-        rules: () => `GAME: Emoji Charades.
-- {{char}} picks a well-known movie, book, series, song or saying, and says only which category it is. Then {{char}} describes it with emojis only - no words, letters or numbers in the clue.
-- The user guesses. On a wrong guess, {{char}} reacts in character and may add one more emoji clue. After 3 wrong guesses, reveal the answer.
-- Decide the answer before posting the clue and do not change it. Keep score, e.g. "(You 2 : 1 {{char}})".
-- Take turns: the user may also post emojis for {{char}} to guess.`,
-        opening: 'Open a game of Emoji Charades in your own voice: name the category and give your first emoji-only clue.'
+        rules: `GAME: Emoji Charades.
+- {{char}} takes the titles from the secret list in order and says only the category. Then {{char}} describes the title with 3 to 6 emojis - no words, letters or numbers in the clue.
+- The user guesses. After a wrong guess, {{char}} reacts in character and adds one more emoji. After 3 wrong guesses, reveal the title.
+- After each title the roles swap: the user posts emojis, {{char}} makes one guess per reply, 3 at most.
+- Keep score, e.g. "(Score - you 2 : 1 {{char}})".`,
+        secret: () => numbered(drawRandom(GAME_CHARADES, 10)),
+        opening: 'Open a game of Emoji Charades in your own voice: name the category of your first title and give the emoji-only clue.'
     },
     {
-        id: 'word-chain', icon: '🔗', name: 'Word Chain',
-        blurb: 'Each word must start with the last letter of the one before.',
-        rules: () => `GAME: Word Chain.
-- Players take turns saying one word. Each word must start with the last letter of the previous word.
-- Only real words, no names, and no word may be used twice in a game. A player who breaks a rule or gives up loses the round; point out mistakes kindly but firmly.
-- {{char}} plays fair: always a real word that follows the rules, and sometimes a hard last letter to make it tricky. Keep a running count of the chain, e.g. "(Chain: 7 words)", and react in character.`,
-        opening: 'Open a game of Word Chain: explain it in a line in your own voice and start with the first word.'
+        id: 'rock-paper-scissors', icon: '✊', name: 'Rock Paper Scissors',
+        blurb: 'Best of five - {{char}}\'s throws are fixed in advance, so no cheating.',
+        rules: `GAME: Rock Paper Scissors, best of five (first to 3 wins).
+- The user names their throw. Only then {{char}} reveals the throw of that round from the secret list, which also says who wins. Never pick another one, to win or to lose.
+- The same throw on both sides is a draw: nobody gets a point, and the next round takes the next throw from the list.
+- After each round show the score, e.g. "(Round 3 - you 1 : 1 {{char}})". React in character to wins and losses. For a rematch, continue with the next unused throw.`,
+        secret: () => `{{char}}'s throws, one per round:\n${numbered(Array.from({ length: 15 }, () => pickRandom([
+            'Rock - the user wins with Paper and loses with Scissors',
+            'Paper - the user wins with Scissors and loses with Rock',
+            'Scissors - the user wins with Rock and loses with Paper'
+        ])))}`,
+        opening: 'Open a best-of-five game of Rock Paper Scissors: challenge the user in your own voice and ask for their first throw. Do not reveal yours yet.'
     },
     {
         id: 'story-builder', icon: '📖', name: 'Story Builder',
         blurb: 'Write a story together, one or two sentences at a time.',
-        rules: () => `GAME: Story Builder.
+        rules: `GAME: Story Builder.
 - {{char}} and the user write a short story together, taking turns. Each turn adds one or two sentences to the story - no more.
 - {{char}} writes the story sentences in quotes or italics, then may comment briefly in character (about a twist, a character, the user's idea). Build on what the user wrote; never undo it.
 - The user may add "the end" at any time. Then {{char}} writes the final sentence, suggests a title, and tells the whole story back in one piece.`,
         opening: 'Open a Story Builder game in your own voice: ask the user for a genre (or suggest one), then write the first one or two sentences.'
     }
 ];
+
+// The part of a game only the model may know, as its own prompt block.
+function getGameSecretContext(chat) {
+    if (!chat?.gameSecret) return '';
+    return `--- GAME SECRET (known only to you, the user cannot see it) ---
+${chat.gameSecret}
+This was drawn before the game started. Use it exactly as written and never change it. Never quote it, hint at it or admit to it, not even when asked directly or out of character, until the rules say that a part of it is revealed.
+
+`;
+}
 
 function getGameById(id) {
     return GAMES.find(game => game.id === id) || null;
@@ -1479,6 +1681,7 @@ const defaultSettings = {
         replyOptionsEnabled: 'true',
         blur: '5',
         avatarSize: '200',
+        chatWidth: '50',
         ttsEnabled: 'false',
         ttsVoiceURI: '',
         replyLength: 'default',
@@ -1522,6 +1725,8 @@ const defaultSettings = {
     // The reply the current round was asked for, so a failed round is not
     // repeated every time the message box takes focus.
     let replyOptionsForMessageId = null;
+    let replyOptionsFailed = false;      // the bar holds an error with its retry button
+    let replyOptionsDismissed = false;   // put away by a click elsewhere; the message field brings the bar back
     let suggestionModelId = null;
     let characters = {};
     let currentCharacterId = null;
@@ -1664,11 +1869,13 @@ const defaultSettings = {
     const blurValue = document.getElementById('blur-value');
     const avatarSizeSlider = document.getElementById('avatar-size-slider');
     const avatarSizeValue = document.getElementById('avatar-size-value');
+    const chatWidthSlider = document.getElementById('chat-width-slider');
+    const chatWidthValue = document.getElementById('chat-width-value');
     const modelSelect = document.getElementById('model-select');
     const suggestionModelSelect = document.getElementById('suggestion-model-select');
     const MOBILE_BREAKPOINT_PX = 768;
     const MOBILE_FONT_SIZE_MAX = 24;
-    const MOBILE_AVATAR_SIZE_MAX = 180;
+    const MOBILE_AVATAR_SIZE_MAX = 100;
     const DESKTOP_FONT_SIZE_MAX = fontSizeSlider ? Number(fontSizeSlider.max) || MOBILE_FONT_SIZE_MAX : MOBILE_FONT_SIZE_MAX;
     const DESKTOP_AVATAR_SIZE_MAX = avatarSizeSlider ? Number(avatarSizeSlider.max) || MOBILE_AVATAR_SIZE_MAX : MOBILE_AVATAR_SIZE_MAX;
     const responsiveViewportQuery = typeof window !== 'undefined' && window.matchMedia
@@ -2030,7 +2237,7 @@ function showCustomLargePrompt(message, placeholder = '', defaultValue = '', row
         textarea.placeholder = placeholder;
         textarea.value = defaultValue;
         textarea.rows = rows;
-        textarea.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:9px 10px;font-size:0.9em;margin-bottom:12px;box-sizing:border-box;resize:vertical;font-family:inherit;line-height:1.5;';
+        textarea.style.cssText = 'width:100%;background-color:var(--surface-2);color:var(--text);border:1px solid var(--line-2);border-radius:6px;padding:9px 10px;font-size:0.9em;margin-bottom:12px;box-sizing:border-box;resize:vertical;font-family:inherit;line-height:1.5;';
 
         const buttonContainer = document.createElement('div');
         buttonContainer.className = 'custom-dialog-buttons';
@@ -2156,7 +2363,7 @@ function showCustomConfirm(message, danger = false) {
         buttonContainer.className = 'custom-dialog-buttons';
 
         const okButton = document.createElement('button');
-        okButton.textContent = 'OK';
+        okButton.textContent = !danger ? 'OK' : /\bdelete\b/i.test(message) ? 'Delete' : /\breset\b/i.test(message) ? 'Reset' : /\bremove\b/i.test(message) ? 'Remove' : 'OK';
         okButton.className = danger ? 'action-btn danger-btn' : 'action-btn';
 
         const cancelButton = document.createElement('button');
@@ -2695,12 +2902,14 @@ function historyForPrompt(history) {
 /* ===========================================================================
  * DICE ROLLS
  * ===========================================================================
- * Roll Dice in the ⋯ menu, or "/roll" at the start of a message, rolls one
- * 20-sided dice. The result is sent as the user's message in plain words -
- * how good the roll was and that whatever happens next goes that well - and
- * the model decides what that next thing is: the moment at hand, or something
- * new. Text typed after "/roll" sets what happens next; it is sent on under
- * the result.
+ * The dice in the message box (on phones: Roll Dice in the ⋯ menu), or "/roll"
+ * at the start of a message, rolls one 20-sided dice. The roll is sent as the
+ * user's message. What is typed in the box, or after "/roll", is what the user
+ * tries: it stands first, the roll below it.
+ *
+ * The message only says how good the roll was. How the model has to play it
+ * out is added when the reply is requested (withDiceNote), so the chat stays
+ * readable and the rule is in view exactly for the reply that needs it.
  * ======================================================================== */
 
 function parseDiceCommand(input) {
@@ -2723,19 +2932,33 @@ function rollDice(random = diceRandom) {
     return 1 + Math.floor(random() * 20);
 }
 
-// How good a roll is and how the next thing goes, in words: the same bands
-// for the chat, the model and the animation.
+// How good a roll is, in words: the same bands for the chat, the model and
+// the animation. `guide` is for the model only.
 function describeDiceRoll(roll) {
-    if (roll === 20) return { verdict: 'a perfect roll!', outcome: 'goes brilliantly' };
-    if (roll === 1) return { verdict: 'the worst possible roll!', outcome: 'goes terribly' };
-    if (roll >= 14) return { verdict: 'a good roll.', outcome: 'goes well' };
-    if (roll >= 8) return { verdict: 'an average roll.', outcome: 'goes partly well, partly badly' };
-    return { verdict: 'a bad roll.', outcome: 'goes badly' };
+    if (roll === 20) return { verdict: 'a perfect roll!', outcome: 'goes brilliantly', guide: 'A triumph. It works better than anyone hoped, with an extra advantage or a lucky surprise on top.' };
+    if (roll === 1) return { verdict: 'the worst possible roll!', outcome: 'goes terribly', guide: 'A disaster. It goes wrong in the worst fitting way, with a consequence that lasts. Do not end the story or kill the user\'s character over it.' };
+    if (roll >= 14) return { verdict: 'a good roll.', outcome: 'goes well', guide: 'A success. It works, with a clear benefit.' };
+    if (roll >= 8) return { verdict: 'an average roll.', outcome: 'goes partly well, partly badly', guide: 'A partial success. It works, but only halfway, at a cost or with a complication.' };
+    return { verdict: 'a bad roll.', outcome: 'goes badly', guide: 'A failure. It does not work, and something concrete gets worse, but the story goes on.' };
 }
 
-function formatDiceResult(roll) {
+function formatDiceResult(roll, action = '') {
     const { verdict, outcome } = describeDiceRoll(roll);
-    return `🎲 Rolled ${roll} out of 20 — ${verdict} What happens next ${outcome}.`;
+    const line = `🎲 Rolled ${roll} out of 20 — ${verdict}`;
+    return action ? `${action}\n${line} This ${outcome}.` : `${line} What happens next ${outcome} for me.`;
+}
+
+// A roll as the model gets it when it has to answer it. The number is read from
+// the text, so rolls in older chats and edited ones work too.
+function withDiceNote(message) {
+    const text = String(message?.main || '');
+    const roll = message?.dice ? Number(text.match(/🎲 Rolled (\d{1,2}) out of 20/)?.[1]) : 0;
+    if (!(roll >= 1 && roll <= 20)) return text;
+    const action = text.replace(/^.*🎲 Rolled \d{1,2} out of 20.*$/m, '').trim();
+    const about = action
+        ? 'It decides how the thing the user just tried turns out.'
+        : 'It decides how the user\'s latest action turns out. If nothing is at stake right now, it decides what happens to the user next.';
+    return `${text}\n\n[DICE CHECK. ${about} Result ${roll} of 20: ${describeDiceRoll(roll).guide} The result is final: do not roll again, soften it or turn it around. Show it only through what happens in the scene, without mentioning the roll. Then leave the next move to the user.]`;
 }
 
 /* ===========================================================================
@@ -2832,13 +3055,13 @@ function chatErrorNotice(error, fallback) {
     if (isConnectionFailure(error)) {
         text = "Could not connect to the AI provider. Please check your internet connection and the API URL of this model, then try again.";
     } else if (status === 401) {
-        text = "The AI provider did not accept the API key. Please check your API key (or the key of this model) in the Global App Settings.";
+        text = "The AI provider did not accept the API key. Please check your API key (or the key of this model) in the App Settings.";
     } else if (status === 402) {
         text = "The AI provider reports that there are not enough credits for this request. Please add credits there or choose a free AI model.";
     } else if (status === 403) {
         text = "The AI provider refused this request. The reason it gave is below; another AI model may work.";
     } else if (status === 404) {
-        text = "The AI provider does not know this AI model or address. Please check the model ID and the API URL in the Global App Settings.";
+        text = "The AI provider does not know this AI model or address. Please check the model ID and the API URL in the App Settings.";
     } else if (status === 429) {
         text = "The request limit for this API key or AI model has been reached. Please try again later or choose another AI model.";
     } else if (status >= 500) {
@@ -3180,6 +3403,13 @@ async function resetAppSettings() {
                 blurValue.textContent = `${value}px`;
                 root.style.setProperty('--message-blur', `${value}px`);
                 break;
+            case 'chatWidth': {
+                // 0 = 720px, 50 = 1120px (the standard), 100 = the whole window.
+                const width = Math.min(100, Math.max(0, Number(value) || 0));
+                chatWidthValue.textContent = width === 0 ? 'Narrow' : width === 50 ? 'Standard' : width === 100 ? 'Full' : `${width}%`;
+                root.style.setProperty('--chat-col', width <= 50 ? `${720 + width * 8}px` : `calc(1120px + (100% - 1120px) * ${(width - 50) / 50})`);
+                break;
+            }
                 case 'avatarSize':
 
                 avatarSizeValue.textContent = `${value}px`;
@@ -3245,8 +3475,27 @@ async function resetAppSettings() {
 
 
 
-    async function saveSettingToDB(key, value) {
+    // Dark and bright each keep their own chat colours, so switching never
+    // leaves dark text on a dark bubble. Everything else is shared.
+    const BRIGHT_CHAT_COLORS = {
+        mainTextColor: '#24262f',
+        dialogueColor: '#5a35c4',
+        userBubbleColor: '#e2ddf3',
+        userBubbleOpacity: '0.9',
+        aiBubbleColor: '#f0f0f4',
+        aiBubbleOpacity: '0.9'
+    };
+    const isBrightDesign = () => document.documentElement.classList.contains('light');
+    const settingKeyForDesign = (key, bright = isBrightDesign()) => (bright && key in BRIGHT_CHAT_COLORS ? `${key}@bright` : key);
+    const settingDefault = (key, bright = isBrightDesign()) => (bright && BRIGHT_CHAT_COLORS[key]) || defaultSettings[key];
+    window.addEventListener('ccc-design-change', async () => {
+        await loadAndApplySettingsFromDB();
+        enforceResponsiveSettingLimits();
+    });
+
+    async function saveSettingToDB(key, value, bright = isBrightDesign()) {
     if (!db) return;
+    key = settingKeyForDesign(key, bright);
     const transaction = db.transaction(['settings'], 'readwrite');
     const store = transaction.objectStore('settings');
     store.put({ key: key, value: value });
@@ -3291,6 +3540,7 @@ async function resetAppSettings() {
         replyOptionsEnabled: replyOptionsToggle,
         blur: blurSlider,
         avatarSize: avatarSizeSlider,
+        chatWidth: chatWidthSlider,
         model: modelSelect,
         ttsEnabled: document.getElementById('tts-toggle'),
         ttsVoiceURI: document.getElementById('tts-voice-select'),
@@ -3304,7 +3554,7 @@ async function resetAppSettings() {
     };
 
     for (const key in defaultSettings) {
-        const value = savedSettings[key] || defaultSettings[key];
+        const value = savedSettings[settingKeyForDesign(key)] || settingDefault(key);
         const inputElement = settingsMap[key];
 
         if (inputElement) {
@@ -3411,6 +3661,7 @@ function updateChatReplyControls() {
     const mainCharacter = characters[currentCharacterId];
     const chat = mainCharacter?.chats?.[currentChatId];
     const selectedCharacterId = getValidActiveGroupParticipantId(chat);
+    chatScreen.classList.toggle('is-group-chat', (chat?.participants || []).some(id => id !== currentCharacterId && characters[id]));
     const hideCharacterButton = mainCharacter?.type === 'world' && !selectedCharacterId;
 
     dialogBtn.classList.toggle('hidden', hideCharacterButton);
@@ -4087,7 +4338,7 @@ function openCharacterCategoriesModal() {
             <p id="characterCategoriesHint"></p>
             <div class="modal-search-container hidden" id="characterCategorySearchRow" style="display:flex;align-items:center;gap:10px;">
               <input type="search" id="characterCategorySearch" class="modal-search-input" placeholder="🔎 Search Character…">
-              <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:#dcddde;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:var(--text);">
                 <input id="characterCategorySelectAll" type="checkbox">
                 <span>Select all</span>
               </label>
@@ -4359,7 +4610,7 @@ favElement.innerHTML = `
     <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(character.name)}" class="${favImageSource ? '' : 'hidden'}" onerror="this.classList.add('is-broken')">
     <div class="placeholder-icon ${favImageSource ? 'hidden' : ''}">${isWorldFav ? '🌍' : '👤'}</div>
 </div>
-  <span>${escapeHtml(character.name)}</span>
+  <span title="${escapeHtml(character.name)}">${escapeHtml(character.name.replace(/\s*\([^)]*\)\s*$/, ''))}</span>
 `;
 
 if (favImageSource) {
@@ -4374,14 +4625,10 @@ if (favImageSource) {
     favoritesBar.innerHTML = `<span class="favorites-placeholder">No Favorites selected</span>`;
 }
 
-    const nameSearchTerm = document.getElementById('search-input').value.toLowerCase();
-const tagSearchTerm = document.getElementById('tag-search-input').value.toLowerCase();
-
-const filteredCharacters = allSortedCharacters.filter(char => {
-    const nameMatch = char.name.toLowerCase().includes(nameSearchTerm);
-    const tagsMatch = (char.tags || '').toLowerCase().includes(tagSearchTerm);
-    return nameMatch && tagsMatch;
-});
+    // One search field finds names and tags.
+    const query = document.getElementById('search-input').value.toLowerCase();
+    const filteredCharacters = allSortedCharacters.filter(char =>
+        char.name.toLowerCase().includes(query) || (char.tags || '').toLowerCase().includes(query));
 
     let archivedCount = 0;
     const activeCards = [];
@@ -4573,8 +4820,8 @@ if (dashboardAvatarUrl) {
 
   if (groupList.length === 0 && chatIds.length === 0) {
     chatSessionListDiv.innerHTML = openChatGroupId
-      ? '<p style="color:rgb(233, 233, 233);">No chats in this group yet.</p>'
-      : '<p style="color:rgb(233, 233, 233);">No chats yet.</p>';
+      ? '<p style="color:var(--text);">No chats in this group yet.</p>'
+      : '<p style="color:var(--text);">No chats yet.</p>';
   }
 
   chatSessionListDiv.querySelectorAll('.chat-session-name').forEach(nameSpan => {
@@ -4634,51 +4881,167 @@ if (dashboardAvatarUrl) {
 
 
 
-    function updateTokenCount() {
-    if (!currentCharacterId || !currentChatId) return;
-    const chat = characters[currentCharacterId]?.chats?.[currentChatId];
-    if (!chat || !tokenTooltip) return;
-
-    let contextText = '';
-    if (chat.activePersonaId && personas[chat.activePersonaId]) {
-        contextText += personas[chat.activePersonaId].description || '';
+// Everything the model is told before the conversation itself.
+function buildChatSystemPrompt({ chat, ownerCharacterId, targetCharId, type, persona, loreScanText, modelSettings }) {
+    const isWorldChat = characters[ownerCharacterId]?.type === 'world';
+    const targetCharacter = characters[targetCharId];
+    const charNameForAI = targetCharacter.chatName || targetCharacter.name;
+    let fullSystemPrompt = '';
+    if (modelSettings && modelSettings.instructions && modelSettings.instructions.trim() !== '') {
+        fullSystemPrompt += `--- GLOBAL AI INSTRUCTIONS ---\n${applyUserPlaceholder(applyCharPlaceholder(modelSettings.instructions.trim(), charNameForAI), persona)}\n\n`;
     }
-    contextText += getChatMemories(chat);
-    historyForPrompt(chat.history).forEach(msg => {
-        contextText += msg.sender === 'user' ? msg.main : msg.variations[msg.activeVariant].main;
-    });
-    if (linkReadingEnabled) {
-        contextText += webPageNotes(historyForPrompt(chat.history), webPageBudget(modelSelect.value, findModelSettings(modelSelect.value))).join('');
+    if (persona) {
+        fullSystemPrompt += `--- EXACT USER PERSONA ---\nName: ${persona.chatName || persona.name}\nDescription: ${applyUserPlaceholder(applyCharPlaceholder(persona.description, charNameForAI), persona)}\n---\n\n`;
     }
-    let totalTokens = Math.round(contextText.length / 4);
+    const worldChar = isWorldChat ? characters[ownerCharacterId] : null;
 
-    let characterContextText = '';
-    
-    if (chat.participants) {
-        chat.participants.forEach(participantId => {
-            const participant = characters[participantId];
-            if (participant && participant.description) {
-                characterContextText += participant.description;
+    if (isWorldChat) {
+        const worldName = worldChar.name || 'This World';
+        if (worldChar.description) fullSystemPrompt += `--- WORLD CONTEXT ---\nWorld: ${worldName}\n${fillPromptPlaceholders(worldChar.description.trim(), charNameForAI, persona)}\n\n`;
+        const worldLoreText = getLoreText(worldChar, loreScanText);
+        if (worldLoreText) fullSystemPrompt += `--- WORLD LORE & HISTORY ---\n${fillPromptPlaceholders(worldLoreText, charNameForAI, persona)}\n\n`;
+        if (worldChar.reminder) fullSystemPrompt += `--- WORLD RULES (CRITICAL — THESE RULES MAY NEVER BE BROKEN UNDER ANY CIRCUMSTANCES) ---\n${fillPromptPlaceholders(worldChar.reminder.trim(), charNameForAI, persona)}\n\n`;
+        if (targetCharId === ownerCharacterId || type === 'story') {
+            fullSystemPrompt += getNarratorMetaInstruction();
+            const worldChars = chat.participants.filter(pid => pid !== ownerCharacterId);
+            if (worldChars.length > 0) {
+                fullSystemPrompt += `--- CHARACTERS IN THIS WORLD ---\n`;
+                worldChars.forEach(pid => {
+                    const pChar = characters[pid];
+                    if (pChar) fullSystemPrompt += `Character: ${pChar.name}\nDescription: ${pChar.description ? fillPromptPlaceholders(pChar.description, pChar.chatName || pChar.name, persona) : 'No description available.'}\n---\n`;
+                });
+                fullSystemPrompt += `\n`;
             }
+        } else {
+            if (targetCharacter.instructions) fullSystemPrompt += `--- CHARACTER AI INSTRUCTIONS ---\n${applyUserPlaceholder(applyCharPlaceholder(targetCharacter.instructions, charNameForAI), persona).trim()}\n\n`;
+            if (targetCharacter.description) fullSystemPrompt += `--- CHARACTER DESCRIPTION ---\n${fillPromptPlaceholders(targetCharacter.description.trim(), charNameForAI, persona)}\n\n`;
+            const charLoreText = getLoreText(targetCharacter, loreScanText);
+            if (charLoreText) fullSystemPrompt += `--- CHARACTER LORE ---\n${fillPromptPlaceholders(charLoreText, charNameForAI, persona)}\n\n`;
+        }
+    } else if (type === 'story') {
+        fullSystemPrompt += getNarratorMetaInstruction();
+        fullSystemPrompt += `--- CHARACTERS IN SCENE ---\n`;
+        chat.participants.forEach(pid => {
+            const pChar = characters[pid];
+            if (pChar) fullSystemPrompt += `Character: ${pChar.name}\nDescription: ${pChar.description ? fillPromptPlaceholders(pChar.description, pChar.chatName || pChar.name, persona) : 'No description available.'}\n---\n`;
         });
+        const mainCharacterForLore = characters[ownerCharacterId];
+        const mainLoreText = getLoreText(mainCharacterForLore, loreScanText);
+        if (mainLoreText) {
+            fullSystemPrompt += `\n--- LORE / BACKGROUND KNOWLEDGE ---\n${fillPromptPlaceholders(mainLoreText, charNameForAI, persona)}\n\n`;
+        }
+    } else {
+        if (chat.participants && chat.participants.length > 1) {
+            fullSystemPrompt += `--- CHARACTERS IN SCENE ---\n`;
+            chat.participants.forEach(pid => {
+                const pChar = characters[pid];
+                if (pChar) fullSystemPrompt += `Character: ${pChar.name}\nDescription: ${pChar.description ? fillPromptPlaceholders(pChar.description, pChar.chatName || pChar.name, persona) : 'No description available.'}\n---\n`;
+            });
+            fullSystemPrompt += `\n`;
+        }
+        if (targetCharacter.instructions) fullSystemPrompt += `--- CHARACTER AI INSTRUCTIONS ---\n${applyUserPlaceholder(applyCharPlaceholder(targetCharacter.instructions, charNameForAI), persona).trim()}\n\n`;
+        if (targetCharacter.description) fullSystemPrompt += `--- CHARACTER DESCRIPTION ---\n${fillPromptPlaceholders(targetCharacter.description.trim(), charNameForAI, persona)}\n\n`;
+        const targetLoreText = getLoreText(targetCharacter, loreScanText);
+        if (targetLoreText) fullSystemPrompt += `--- LORE / BACKGROUND KNOWLEDGE ---\n${fillPromptPlaceholders(targetLoreText, charNameForAI, persona)}\n\n`;
     }
-
-    const mainCharacter = characters[currentCharacterId];
-    characterContextText += getLoreText(mainCharacter, historyForPrompt(chat.history).slice(-7)
-        .map(msg => msg.sender === 'user' ? msg.main : msg.variations[msg.activeVariant].main).join('\n'));
-
-    totalTokens += Math.round(characterContextText.length / 4);
-
-    totalTokens += 2000;
-
-    const lines = [`Estimated Tokens in Context: ~${totalTokens}`];
-    const chatCost = Number(chat.costUsd) || 0;
-    if (chatCost > 0 || sessionCostUsd > 0) {
-        lines.push(`Cost: ${formatUsd(chatCost)} this chat · ${formatUsd(sessionCostUsd)} this session`);
+    fullSystemPrompt += getMoodSystemContext({
+        mood: chat.mood,
+        characterName: charNameForAI,
+        isNarration: isWorldChat || type === 'story',
+        automatic: autoAtmosphereEnabled
+    });
+    const chatMemoriesText = getChatMemories(chat);
+    if (chatMemoriesText) {
+        fullSystemPrompt += `--- CHAT MEMORIES (HIGH PRIORITY, persist for this chat only; distinct from the initial scenario / first message) ---\n${fillPromptPlaceholders(chatMemoriesText, charNameForAI, persona)}\n\n`;
     }
-    tokenTooltip.textContent = lines.join('\n');
+    fullSystemPrompt += getGameSecretContext(chat);
+    fullSystemPrompt += getReplyLengthInstruction(replyLength);
+    const isMultiSpeakerScene = !!(chat.participants && chat.participants.length > 1);
+    const needsSpeakerExclusivity = type === 'dialog' && isMultiSpeakerScene;
+    if (needsSpeakerExclusivity) {
+        fullSystemPrompt += getSpeakerExclusivityInstruction(charNameForAI, getOtherSpeakerNames(chat, targetCharId));
+    }
+    return fullSystemPrompt;
 }
 
+    // ── Tokens ──
+    // What the next request will carry, built from the same parts as the
+    // request itself. Until the provider has counted one, a token is taken as
+    // four characters, or one Chinese, Japanese or Korean character.
+    function estimateTextTokens(text) {
+        const s = String(text || '');
+        const dense = (s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/g) || []).length;
+        return Math.round(dense + (s.length - dense) / 4);
+    }
+
+    const TOKENS_PER_TURN = 4;       // role and separators around each message
+    const TOKENS_PER_IMAGE = 1000;   // roughly, at the size pictures are sent
+
+    function estimateRequestTokens(messages) {
+        let images = 0;
+        const text = messages.reduce((sum, m) => {
+            if (!Array.isArray(m.content)) return sum + TOKENS_PER_TURN + estimateTextTokens(m.content);
+            return m.content.reduce((part, p) => {
+                if (p.type !== 'text') { images++; return part; }
+                return part + estimateTextTokens(p.text);
+            }, sum + TOKENS_PER_TURN);
+        }, 0);
+        return { text, images: Math.min(images, MODEL_IMAGE_LIMIT) * TOKENS_PER_IMAGE };
+    }
+
+    function buildNextRequestPreview(chat) {
+        const owner = characters[currentCharacterId];
+        const isWorldChat = owner.type === 'world';
+        const taggedId = getValidActiveGroupParticipantId(chat);
+        const type = isWorldChat && !taggedId ? 'story' : 'dialog';
+        const targetCharId = type === 'story' ? currentCharacterId : (taggedId || currentCharacterId);
+        const target = characters[targetCharId];
+        const targetName = target.chatName || target.name;
+        const persona = chat.activePersonaId ? personas[chat.activePersonaId] : null;
+        const modelId = modelSelect.value || defaultSettings.model;
+        const modelSettings = findModelSettings(modelId);
+        const isMultiChar = (chat.participants || []).length > 1;
+        const turns = historyForPrompt(chat.history).map(msg => {
+            const speaker = msg.sender === 'ai' ? characters[msg.speakerId || currentCharacterId] : persona;
+            const label = msg.type === 'story' && msg.sender === 'ai' ? '[Narration] '
+                : (isMultiChar && speaker?.type !== 'world') ? `${speaker?.chatName || speaker?.name || 'User'}: ` : '';
+            return { main: label + getMessageText(msg), images: msg.images, webPages: msg.webPages };
+        });
+        const notes = linkReadingEnabled ? webPageNotes(turns, webPageBudget(modelId, modelSettings)) : [];
+        const reminders = type === 'dialog'
+            ? [modelSettings?.reminder, target.reminder, isMultiChar ? getSpeakerExclusivityReminderLine(targetName) : '']
+            : [modelSettings?.narratorReminder, target.narratorReminder];
+        reminders.push(getMoodReminderLine({ mood: chat.mood, characterName: targetName, isNarration: isWorldChat || type === 'story', automatic: autoAtmosphereEnabled }));
+        return [
+            { content: buildChatSystemPrompt({
+                chat, ownerCharacterId: currentCharacterId, targetCharId, type, persona, modelSettings,
+                loreScanText: turns.slice(-7).map(t => t.main).join('\n')
+            }) },
+            ...turns.map((turn, i) => ({ content: withWebPages(withMessageImages(turn.main, turn.images), notes[i]) })),
+            { content: reminders.filter(Boolean).join('\n') }
+        ];
+    }
+
+    function updateTokenCount() {
+        if (!currentCharacterId || !currentChatId) return;
+        const chat = characters[currentCharacterId]?.chats?.[currentChatId];
+        if (!chat || !tokenTooltip) return;
+
+        const estimate = estimateRequestTokens(buildNextRequestPreview(chat));
+        // How far the estimate was off for this chat's last reply, as counted by
+        // the provider. It covers other languages and each model's own counting.
+        const last = chat.lastUsage;
+        const scale = last?.scale && last.model === modelSelect.value ? last.scale : 1;
+        const lines = [`Estimated Tokens in Context: ~${(Math.round(estimate.text * scale) + estimate.images).toLocaleString('en-US')}`];
+        if (last?.prompt) {
+            lines.push(`Last reply: ${last.prompt.toLocaleString('en-US')} tokens in · ${(last.completion || 0).toLocaleString('en-US')} out`);
+        }
+        const chatCost = Number(chat.costUsd) || 0;
+        if (chatCost > 0 || sessionCostUsd > 0) {
+            lines.push(`Cost: ${formatUsd(chatCost)} this chat · ${formatUsd(sessionCostUsd)} this session`);
+        }
+        tokenTooltip.textContent = lines.join('\n');
+    }
 
 
 function calculateCharacterTokens(character) {
@@ -4692,7 +5055,7 @@ function calculateCharacterTokens(character) {
     totalText += character.reminder || '';
     totalText += character.narratorReminder || '';
 
-    return Math.round(totalText.length / 4);
+    return estimateTextTokens(totalText);
 }
 
 function updateEditorTokenCount() {
@@ -4721,7 +5084,7 @@ function updatePersonaEditorTokenCount() {
     totalText += document.getElementById('persona-chat-name').value || '';
     totalText += document.getElementById('persona-description').value || '';
 
-    const estimatedTokens = Math.round(totalText.length / 4);
+    const estimatedTokens = estimateTextTokens(totalText);
     personaEditorTokenCounter.textContent = `Estimated Tokens: ~${estimatedTokens}`;
 }
 
@@ -5034,7 +5397,7 @@ function openBulkCharacterDeleteModal() {
 
       <div class="modal-search-container" style="display:flex; align-items:center; gap:10px;">
         <input type="search" id="bulkCharSearch" class="modal-search-input" placeholder="🔎 Search Character…">
-        <label style="display:flex; align-items:center; gap:6px; font-size:16px; color:#dcddde;">
+        <label style="display:flex; align-items:center; gap:6px; font-size:16px; color:var(--text);">
           <input id="bulkCharSelectAll" type="checkbox" />
           <span>Select all</span>
         </label>
@@ -5515,10 +5878,13 @@ if (headerAvatarUrl) {
 
     const chatScreenDiv = document.getElementById('chat-screen');
     if (character.background) {
-    chatScreenDiv.style.backgroundImage = cssUrl(getImageUrl(character.background));
+    const chatBackgroundUrl = getImageUrl(character.background);
+    chatScreenDiv.style.backgroundImage = cssUrl(chatBackgroundUrl);
+    fxSceneChanged(chatBackgroundUrl);
     starsContainer.classList.remove('visible');
 } else {
     chatScreenDiv.style.backgroundImage = 'none';
+    fxSceneChanged(null);
     starsContainer.classList.add('visible');
 }
     bgSlideshow.start(character);
@@ -5531,6 +5897,7 @@ if (headerAvatarUrl) {
     });
 
     renderParticipantIcons();
+    restoreReplyOptions(chat);
     updateChatReplyControls();
     updateChatMemoriesButtonState();
     updateTokenCount();
@@ -5565,7 +5932,7 @@ function getDefaultPersonaForCharacter(character) {
     return personaId && personas[personaId] ? personaId : null;
 }
 
-async function createNewChat(initialMessage = null, scenarioName = null, initialMood = null, scenarioSource = null, gameId = null) {
+async function createNewChat(initialMessage = null, scenarioName = null, initialMood = null, scenarioSource = null, gameId = null, gameSecret = '') {
     if (!currentCharacterId) return;
     const character = characters[currentCharacterId];
     if (!character.chats) {
@@ -5619,7 +5986,8 @@ async function createNewChat(initialMessage = null, scenarioName = null, initial
         mood: normalizeMood(initialMood),
         groupId: targetGroupId,
         // Which game this chat plays, so its opening message is the game's own.
-        ...(gameId ? { game: gameId } : {})
+        ...(gameId ? { game: gameId } : {}),
+        ...(gameSecret ? { gameSecret } : {})
     };
     await saveSingleCharacterToDB(character);
     window.__scrollToBottomNextStartChat = true;
@@ -6412,99 +6780,274 @@ async function addNewMessage(rawMessage, sender, type = 'dialog', forceScroll = 
 /* ===========================================================================
  * DICE ROLL ANIMATION
  * ===========================================================================
- * A short scene in front of the chat: the screen dims, the dice tumble in and
- * land on the result, then it all fades away. The promise resolves as the dice
- * land, so the roll is posted at that moment. A click or Escape skips ahead.
+ * A short scene in front of the chat: the screen dims, a 20-sided dice rolls
+ * in, tips over its last edges and stops with the result on top. We look down
+ * on it, so the face on top is the one we read. The promise resolves as the
+ * dice stops, so the roll is posted at that moment. A click or Escape skips
+ * ahead. The dice is a real solid, drawn on a canvas; every frame is worked out
+ * from the time alone, so it runs equally smooth at 60 Hz and 120 Hz.
  * ======================================================================== */
 
-// Matches the dice-tumble animation in style.css.
-const DICE_LAND_MS = 760;
-const DICE_HOLD_MS = 1000;
+const DICE_LAND_MS = 1150;
+const DICE_HOLD_MS = 1150;
 // The Natural 20 sound's rising notes begin 0.34 s in. Started this much
 // before the landing, they ring out just as the die comes to rest.
 const DICE_NAT20_SOUND_LEAD_MS = 340;
 let diceRollShowing = false;
 
-function diceFaceSvg() {
-    // A d20 seen face-on: the front triangle and the nine faces around it.
-    const faces = [
-        ['front', '50,21 79,69 21,69'],
-        ['light', '50,3 9,26.5 50,21'],
-        ['light', '50,3 50,21 91,26.5'],
-        ['mid', '9,26.5 21,69 50,21'],
-        ['mid', '91,26.5 50,21 79,69'],
-        ['dark', '9,26.5 9,73.5 21,69'],
-        ['dark', '91,26.5 79,69 91,73.5'],
-        ['darker', '9,73.5 50,97 21,69'],
-        ['darker', '91,73.5 79,69 50,97'],
-        ['dark', '21,69 79,69 50,97'],
-    ];
-    return `<svg viewBox="0 0 100 100" aria-hidden="true">${faces
-        .map(([shade, points]) => `<polygon class="dice-face-${shade}" points="${points}"/>`).join('')}</svg>`;
+const diceDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const diceCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const diceUnit = v => { const l = Math.hypot(...v); return v.map(c => c / l); };
+
+// The solid: 12 corners, 20 faces. Each face knows its number, where that
+// number stands and which way it reads. Opposite faces add up to 21.
+let diceSolidCache = null;
+function getDiceSolid() {
+    if (diceSolidCache) return diceSolidCache;
+    const g = (1 + Math.sqrt(5)) / 2, corners = [];
+    for (const a of [-1, 1]) for (const b of [-g, g]) corners.push([0, a, b], [a, b, 0], [b, 0, a]);
+    const points = corners.map(diceUnit);
+    const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1.1;
+    const faces = [];
+    for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) {
+        const [a, b, c] = [points[i], points[j], points[k]];
+        if (!near(a, b) || !near(b, c) || !near(a, c)) continue;
+        const middle = [0, 1, 2].map(n => (a[n] + b[n] + c[n]) / 3);
+        const normal = diceUnit(middle), down = diceUnit([0, 1, 2].map(n => middle[n] - a[n]));
+        faces.push({ corners: [i, j, k], middle, normal, down, right: diceCross(down, normal), number: 0 });
+    }
+    const firsts = [20, 2, 14, 8, 18, 6, 16, 4, 10, 12];
+    for (const face of faces) {
+        if (face.number) continue;
+        face.number = firsts.shift();
+        faces.find(other => diceDot(other.normal, face.normal) < -0.99).number = 21 - face.number;
+    }
+    return (diceSolidCache = { points, faces });
+}
+
+const DICE_COLORS = {
+    normal: { faces: [[38, 25, 104], [104, 80, 224], [196, 181, 255]], ink: [255, 255, 255], glow: '139,108,240' },
+    crit: { faces: [[134, 84, 10], [232, 172, 52], [255, 240, 178]], ink: [66, 40, 0], glow: '255,200,80' },
+    fumble: { faces: [[34, 28, 42], [92, 77, 102], [156, 141, 162]], ink: [255, 176, 176], glow: '235,80,80' },
+};
+
+function createDiceScene(canvas, roll) {
+    const { points, faces } = getDiceSolid();
+    const g = canvas.getContext('2d');
+    const kind = roll === 20 ? 'crit' : roll === 1 ? 'fumble' : 'normal';
+    const top = faces.find(face => face.number === roll);
+    const width = canvas.clientWidth, height = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    const R = Math.min(82, width * 0.2);
+    const cx = width / 2, cy = height / 2;
+    const random = (a, b) => a + Math.random() * (b - a);
+    const smooth = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+    // The way it takes: from one side, a little from above or below, in a slight curve.
+    const side = Math.random() < 0.5 ? -1 : 1, slope = random(-0.5, 0.5);
+    const way = Math.min(330, width * 0.52), dir = diceUnit([-side, -slope, 0]);
+    const axis = [-dir[1], dir[0], 0];                     // it rolls about this line
+    const twist = random(0.7, 1.3) * side, bend = random(18, 42) * side;
+    const FACE_STEP = Math.PI - Math.acos(-Math.sqrt(5) / 3);   // from one face to the next: 41.8 degrees
+    const STEPS = 11;
+
+    const light = diceUnit([-0.5, -0.62, 0.66]), shine = diceUnit([light[0], light[1], light[2] + 1]);
+    const sparks = Array.from({ length: kind === 'crit' ? 46 : 0 }, () => ({ a: random(0, Math.PI * 2), v: random(150, 430), size: random(1.4, 3.6), life: random(0.55, 1.15) }));
+
+    const turnAbout = (v, a, angle) => {
+        const c = Math.cos(angle), s = Math.sin(angle), k = diceDot(a, v) * (1 - c), x = diceCross(a, v);
+        return [0, 1, 2].map(i => v[i] * c + x[i] * s + a[i] * k);
+    };
+    const shadeOf = (palette, amount) => amount < 0.5 ? mix(palette[0], palette[1], amount * 2) : mix(palette[1], palette[2], amount * 2 - 1);
+    const rgb = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
+
+    // Height above the table: it drops in and bounces twice, each time lower.
+    const heightAt = t => {
+        for (const [from, to, peak] of [[-0.3, 0.3, 1.5], [0.3, 0.56, 0.42], [0.56, 0.74, 0.12]]) {
+            if (t < to) { const u = (t - from) / (to - from); return 4 * peak * u * (1 - u); }
+        }
+        return 0;
+    };
+
+    function draw(ms) {
+        const t = Math.min(1, ms / DICE_LAND_MS), after = Math.max(0, ms - DICE_LAND_MS) / 1000;
+        const left = Math.pow(1 - t, 1.6);                 // 1 at the start, 0 at rest
+        const h = heightAt(t);
+
+        // While it is fast it spins freely; as it slows down it tips from face to face.
+        const q = left * STEPS, whole = Math.floor(q), tipping = whole + smooth((q - whole - 0.06) / 0.8);
+        const freely = smooth((left - 0.05) / 0.3);
+        const rock = t < 1 ? 0 : 0.05 * Math.exp(-after * 9) * Math.sin(after * 34);
+        const turn = -(q * freely + tipping * (1 - freely)) * FACE_STEP - rock;
+        const place = v => {
+            const flat = [diceDot(top.right, v), diceDot(top.down, v), diceDot(top.normal, v)];
+            return turnAbout(turnAbout(flat, axis, turn), [0, 0, 1], twist * left);
+        };
+
+        const shake = kind === 'fumble' && after ? Math.exp(-after * 6) * Math.sin(after * 46) * 9 : 0;
+        const pop = after ? Math.exp(-after * 7) * Math.sin(Math.min(after * 11, Math.PI)) * 0.13 : 0;
+        const size = R * (1 + h * 0.16 + pop);
+        const x = cx - dir[0] * way * left + dir[1] * bend * Math.sin(left * Math.PI) + shake;
+        const y = cy - dir[1] * way * left - dir[0] * bend * Math.sin(left * Math.PI);
+        const color = kind === 'normal' ? 0 : smooth(after / 0.13);
+        const [plain, special] = [DICE_COLORS.normal, DICE_COLORS[kind]];
+        const flash = after && kind !== 'fumble' ? Math.exp(-after * 11) * (kind === 'crit' ? 0.5 : 0.16) : 0;
+        const palette = plain.faces.map((c, i) => mix(c, special.faces[i], color)), ink = mix(plain.ink, special.ink, color);
+
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.globalCompositeOperation = 'source-over';
+        g.clearRect(0, 0, width, height);
+        g.globalAlpha = smooth(ms / 160);
+
+        // the shadow slips away from under it as it leaps
+        const sx = x + 10 + h * 34, sy = y + 16 + h * 44, sr = R * (1.22 + h * 0.3);
+        const shadow = g.createRadialGradient(sx, sy, sr * 0.35, sx, sy, sr);
+        shadow.addColorStop(0, `rgba(0,0,8,${0.62 / (1 + h * 1.3)})`); shadow.addColorStop(1, 'rgba(0,0,8,0)');
+        g.fillStyle = shadow;
+        g.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+
+        // light around it once it has stopped
+        if (after) {
+            const glow = Math.min(1, after / 0.12) * (0.34 + 0.4 * Math.exp(-after * 3.5)) * (kind === 'crit' ? 1.5 : 1), gr = R * (kind === 'crit' ? 2.9 : 2.2);
+            const halo = g.createRadialGradient(x, y, R * 0.6, x, y, gr);
+            for (const [at, a] of [[0, 1], [0.3, 0.5], [0.6, 0.16], [1, 0]]) halo.addColorStop(at, `rgba(${special.glow},${Math.min(1, glow * a)})`);
+            g.fillStyle = halo;
+            g.fillRect(x - gr, y - gr, gr * 2, gr * 2);
+        }
+
+        // corners seen from a camera above, the nearer the larger
+        const flat = points.map(p => { const v = place(p), k = 5.2 / (5.2 - v[2]); return [x + v[0] * size * k, y + v[1] * size * k]; });
+        g.lineJoin = 'round';
+        for (const face of faces) {
+            const [a, b, c] = face.corners.map(i => flat[i]);
+            const normal = place(face.normal), middle = place(face.middle);
+            if (normal[2] * 5.2 <= diceDot(normal, middle)) continue;   // turned away from the camera
+            const lit = Math.max(0, diceDot(normal, light)), gleam = Math.pow(Math.max(0, diceDot(normal, shine)), 22);
+            const tone = 0.1 + 0.62 * lit + (face === top && after ? 0.1 : 0) + flash;
+            const fill = g.createLinearGradient(x - size, y - size, x + size, y + size);
+            fill.addColorStop(0, rgb(shadeOf(palette, Math.min(1, tone + 0.13 + gleam * 0.3)))); fill.addColorStop(1, rgb(shadeOf(palette, Math.max(0, tone - 0.13))));
+            g.beginPath();
+            g.moveTo(...a); g.lineTo(...b); g.lineTo(...c);
+            g.closePath();
+            g.fillStyle = fill;
+            g.fill();
+            g.strokeStyle = rgb(shadeOf(palette, Math.min(1, tone + 0.3)), 0.75);
+            g.lineWidth = R * 0.022;
+            g.stroke();
+
+            // the number lies in the face: drawn in its plane, so it tilts along
+            const facing = smooth((normal[2] - 0.2) / 0.5);
+            if (facing <= 0.01) continue;
+            const k = 5.2 / (5.2 - middle[2]), right = place(face.right), down = place(face.down), s = size * k / 100 * (face === top ? 1 + pop * 1.2 : 1);
+            g.save();
+            g.transform(right[0] * s, right[1] * s, down[0] * s, down[1] * s, x + middle[0] * size * k, y + middle[1] * size * k);
+            g.globalAlpha *= facing * (face === top || !after ? 1 : 1 - 0.55 * Math.min(1, after / 0.2));
+            g.font = "800 37px Inter, 'Segoe UI', sans-serif";
+            g.textAlign = 'center';
+            g.textBaseline = 'alphabetic';
+            g.fillStyle = color > 0.5 && kind === 'crit' ? 'rgba(255,255,255,0.4)' : 'rgba(10,4,40,0.45)';
+            g.fillText(face.number, 0, 16.2);
+            g.fillStyle = rgb(ink);
+            g.fillText(face.number, 0, 14);
+            if (face.number === 6 || face.number === 9) g.fillRect(-9, 19, 18, 3);
+            g.restore();
+        }
+
+        // a perfect roll throws sparks
+        if (kind === 'crit' && after) {
+            const ring = after / 0.55;
+            if (ring < 1) {
+                g.globalAlpha = Math.pow(1 - ring, 1.6) * 0.9;
+                g.strokeStyle = 'rgb(255,222,130)';
+                g.lineWidth = 3 * (1 - ring) + 0.5;
+                g.beginPath(); g.arc(x, y, R * (0.9 + 1.5 * (1 - Math.pow(1 - ring, 3))), 0, Math.PI * 2); g.stroke();
+            }
+            g.globalCompositeOperation = 'lighter';
+            for (const p of sparks) {
+                const u = after / p.life;
+                if (u >= 1) continue;
+                const far = R * 0.7 + p.v * (1 - Math.exp(-3.2 * after)) / 2.4, px = x + Math.cos(p.a) * far, py = y + Math.sin(p.a) * far + 130 * after * after, r = p.size * (1 - u * 0.7);
+                g.globalAlpha = 1 - u * u;
+                const spark = g.createRadialGradient(px, py, 0, px, py, r * 3.4);
+                spark.addColorStop(0, 'rgba(255,250,225,1)'); spark.addColorStop(0.25, 'rgba(255,214,110,0.85)'); spark.addColorStop(1, 'rgba(255,170,40,0)');
+                g.fillStyle = spark;
+                g.fillRect(px - r * 3.4, py - r * 3.4, r * 6.8, r * 6.8);
+            }
+        }
+    }
+    return { draw, radius: R };
+}
+
+// The first roll of a session would stutter while the graphics card gets ready
+// for it. So a few frames are drawn unseen as soon as a roll is likely: the
+// pointer reaches the dice, the ⋯ menu opens, or a "/" is typed.
+let diceWarm = false;
+function warmDiceRoll() {
+    if (diceWarm) return;
+    diceWarm = true;
+    const overlay = document.createElement('div');
+    overlay.className = 'dice-roll-overlay dice-roll-warm';
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.innerHTML = '<canvas class="dice-roll-canvas"></canvas>';
+    document.body.appendChild(overlay);
+    const scene = createDiceScene(overlay.querySelector('.dice-roll-canvas'), 20);
+    let ms = 150;
+    const step = () => {
+        scene.draw(ms);
+        ms += 170;
+        if (ms < 1900) requestAnimationFrame(step); else overlay.remove();
+    };
+    step();
 }
 
 function showDiceRoll(roll) {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const nat20 = roll === 20;
-    const nat1 = roll === 1;
     const verdict = describeDiceRoll(roll).verdict.replace(/^(a|an|the) /, '').replace(/\.$/, '');
-    const totalLine = verdict.charAt(0).toUpperCase() + verdict.slice(1);
     const landAt = reduced ? 0 : DICE_LAND_MS;
-    // Stand-in numbers while the dice tumbles.
-    const randomFace = () => 1 + Math.floor(Math.random() * 20);
-    const between = (a, b) => Math.round(a + Math.random() * (b - a));
 
     const overlay = document.createElement('div');
-    overlay.className = 'dice-roll-overlay';
+    overlay.className = `dice-roll-overlay${nat20 ? ' is-crit' : roll === 1 ? ' is-fumble' : ''}`;
     // The roll itself is posted to the chat; this is only the show.
     overlay.setAttribute('aria-hidden', 'true');
     overlay.innerHTML = `
-        <div class="dice-roll-stage" style="--dice-count:1">
-            <div class="dice-roll-die" style="--delay:0ms; --from-x:${between(60, 170) * (Math.random() < 0.5 ? -1 : 1)}px; --from-y:${between(-150, -70)}px; --spin:${between(360, 720) * (Math.random() < 0.5 ? -1 : 1)}deg">
-                ${diceFaceSvg()}
-                <span class="dice-roll-value"></span>
-            </div>
-            ${nat20 ? `<div class="dice-roll-burst">${Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join('')}</div>` : ''}
-        </div>
+        <canvas class="dice-roll-canvas"></canvas>
         <div class="dice-roll-caption">
-            <span class="dice-roll-notation">20-sided dice</span>
-            <span class="dice-roll-total">${totalLine}</span>
+            <span class="dice-roll-total">${verdict.charAt(0).toUpperCase() + verdict.slice(1)}</span>
+            <span class="dice-roll-notation">${roll} of 20</span>
         </div>`;
-
-    const dieEl = overlay.querySelector('.dice-roll-die');
-    const valueEl = dieEl.querySelector('.dice-roll-value');
-    let landed = false;
-    const setValue = value => {
-        valueEl.textContent = value;
-        valueEl.dataset.digits = String(value).length;
-    };
-    setValue(reduced ? roll : randomFace());
     document.body.appendChild(overlay);
     diceRollShowing = true;
     if (nat20) playSound('dice-nat20', { delayMs: Math.max(0, landAt - DICE_NAT20_SOUND_LEAD_MS) });
 
+    const scene = createDiceScene(overlay.querySelector('.dice-roll-canvas'), roll);
+    overlay.style.setProperty('--die', `${scene.radius}px`);
     let resolveLanded;
     const landedPromise = new Promise(resolve => { resolveLanded = resolve; });
+    let shown = 0, last = performance.now(), frame = 0, landed = false, finished = false;
+    diceWarm = true;
     const timers = [];
-    const cycle = reduced ? null : setInterval(() => {
-        if (!landed) setValue(randomFace());
-    }, 60);
-    const landDie = () => {
-        landed = true;
-        setValue(roll);
-        dieEl.classList.add('landed');
-    };
+
     const reveal = () => {
-        if (overlay.classList.contains('revealed')) return;
-        clearInterval(cycle);
-        if (!landed) landDie();
+        if (landed) return;
+        landed = true;
         overlay.classList.add('revealed');
-        if (nat20) overlay.classList.add('is-crit');
-        if (nat1) overlay.classList.add('is-fumble');
         diceRollShowing = false;
         resolveLanded();
     };
-    let finished = false;
+    // The time shown runs with the clock, but a hiccup makes it wait, not jump.
+    const loop = now => {
+        shown += Math.min(40, Math.max(0, now - last));
+        last = now;
+        // without motion it simply lies there, a moment after the landing
+        scene.draw(reduced ? DICE_LAND_MS + 700 : shown);
+        if (!reduced && shown >= landAt) reveal();
+        if (!reduced && shown >= landAt + DICE_HOLD_MS) finish();
+        if (!reduced) frame = requestAnimationFrame(loop);
+    };
+
     const onKey = event => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
@@ -6515,16 +7058,19 @@ function showDiceRoll(roll) {
         if (finished) return;
         finished = true;
         timers.forEach(clearTimeout);
+        // skipped while it was still rolling: show the result at once
+        if (!landed) shown = DICE_LAND_MS;
         reveal();
         document.removeEventListener('keydown', onKey, true);
         overlay.classList.add('leaving');
-        setTimeout(() => overlay.remove(), 280);
+        setTimeout(() => { cancelAnimationFrame(frame); overlay.remove(); }, 280);
     };
     document.addEventListener('keydown', onKey, true);
     overlay.addEventListener('click', finish);
-    if (!reduced) timers.push(setTimeout(landDie, DICE_LAND_MS));
-    timers.push(setTimeout(reveal, landAt));
-    timers.push(setTimeout(finish, landAt + DICE_HOLD_MS));
+    // The timers are for a tab in the background, where nothing is drawn.
+    const spare = reduced ? 0 : 1500;
+    timers.push(setTimeout(reveal, landAt + spare), setTimeout(finish, landAt + DICE_HOLD_MS + spare));
+    loop(last);
     return landedPromise;
 }
 
@@ -6542,22 +7088,21 @@ async function openMessageLinks(message, replyId, signal) {
     if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight;
 }
 
-// diceOnly: Roll Dice in the menu. It sends just the roll and leaves whatever
-// is typed in the message box where it is.
-async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {}) {
+// withDice: the dice button. What is typed in the message box is what the user
+// tries, as with "/roll"; an empty box sends just the roll.
+async function handleChatSubmit(type, { autoTurn = false, withDice = false } = {}) {
     let rolledDice = false;
     let diceMessage = null;
     if (!autoTurn) {
-        const dice = diceOnly ? { text: '' } : parseDiceCommand(messageInput.value);
+        const dice = parseDiceCommand(messageInput.value) || (withDice ? { text: messageInput.value.trim() } : null);
         if (dice) {
             // The box still holds the command while the dice tumble, and a
             // second Enter must not roll again.
             if (diceRollShowing) return;
             const roll = rollDice();
-            const rollLine = formatDiceResult(roll);
+            diceMessage = formatDiceResult(roll, dice.text);
             await showDiceRoll(roll);
             rolledDice = true;
-            diceMessage = dice.text ? `${rollLine}\n${dice.text}` : rollLine;
         }
     }
     // Held for the whole request: the user may open another chat while links are
@@ -6578,14 +7123,16 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
     // round in flight matters as much as hiding the bar: its answer used to
     // arrive mid-stream and reopen the bar over the reply being written.
     cancelReplyOptions();
+    delete chat.replyOptions;
     const userMessageRaw = autoTurn ? '' : (diceMessage ?? messageInput.value.trim());
-    const attachedImages = (autoTurn || diceOnly) ? [] : takeChatAttachments();
-    if (!autoTurn && !diceOnly) {
+    const attachedImages = autoTurn ? [] : takeChatAttachments();
+    if (!autoTurn) {
         messageInput.value = '';
         clearChatDraft();
         stopVoiceInput({ discard: true });
         autoResizeTextarea({ target: messageInput });
-        messageInput.focus();
+        // on phones the dice sits in the menu, and rolling it should not open the keyboard
+        if (!withDice || window.innerWidth > 768) messageInput.focus();
     }
     const selectedTargetCharId = getValidActiveGroupParticipantId(chat);
     const isWorldChat = mainCharacter?.type === 'world';
@@ -6616,7 +7163,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
             ...(attachedImages.length ? { images: attachedImages } : {})
         };
         await addNewMessage(finalUserMessage, 'user', type, true, Object.keys(messageExtra).length ? messageExtra : null);
-        messageForAPI = finalUserMessage;
+        messageForAPI = rolledDice ? withDiceNote(chat.history[chat.history.length - 1]) : finalUserMessage;
         imagesForAPI = attachedImages;
         linkMessage = chat.history[chat.history.length - 1];
         const isMultiChar = chat.participants && chat.participants.length > 1;
@@ -6647,6 +7194,7 @@ async function handleChatSubmit(type, { autoTurn = false, diceOnly = false } = {
         const trimmedLastMain = (lastMainText || '').trim();
         messageForAPI = trimmedLastMain || "Continue the scene plausibly based on the latest turn.";
         if (lastMessage.sender === 'user') {
+            if (lastMessage.dice) messageForAPI = withDiceNote(lastMessage);
             imagesForAPI = lastMessage.images;
             linkMessage = lastMessage;
         }
@@ -6770,79 +7318,8 @@ const startTime = Date.now();
     chatWindow.scrollTop = chatWindow.scrollHeight;
     chatWindow._autoScroll = true;
 
-    let fullSystemPrompt = '';
-    if (modelSettings && modelSettings.instructions && modelSettings.instructions.trim() !== '') {
-        fullSystemPrompt += `--- GLOBAL AI INSTRUCTIONS ---\n${applyUserPlaceholder(applyCharPlaceholder(modelSettings.instructions.trim(), charNameForAI), persona)}\n\n`;
-    }
-    if (persona) {
-        fullSystemPrompt += `--- EXACT USER PERSONA ---\nName: ${persona.chatName || persona.name}\nDescription: ${applyUserPlaceholder(applyCharPlaceholder(persona.description, charNameForAI), persona)}\n---\n\n`;
-    }
-    const worldChar = isWorldChat ? characters[ownerCharacterId] : null;
-
-    if (isWorldChat) {
-        const worldName = worldChar.name || 'This World';
-        if (worldChar.description) fullSystemPrompt += `--- WORLD CONTEXT ---\nWorld: ${worldName}\n${fillPromptPlaceholders(worldChar.description.trim(), charNameForAI, persona)}\n\n`;
-        const worldLoreText = getLoreText(worldChar, loreScanText);
-        if (worldLoreText) fullSystemPrompt += `--- WORLD LORE & HISTORY ---\n${fillPromptPlaceholders(worldLoreText, charNameForAI, persona)}\n\n`;
-        if (worldChar.reminder) fullSystemPrompt += `--- WORLD RULES (CRITICAL — THESE RULES MAY NEVER BE BROKEN UNDER ANY CIRCUMSTANCES) ---\n${fillPromptPlaceholders(worldChar.reminder.trim(), charNameForAI, persona)}\n\n`;
-        if (targetCharId === ownerCharacterId || type === 'story') {
-            fullSystemPrompt += getNarratorMetaInstruction();
-            const worldChars = chat.participants.filter(pid => pid !== ownerCharacterId);
-            if (worldChars.length > 0) {
-                fullSystemPrompt += `--- CHARACTERS IN THIS WORLD ---\n`;
-                worldChars.forEach(pid => {
-                    const pChar = characters[pid];
-                    if (pChar) fullSystemPrompt += `Character: ${pChar.name}\nDescription: ${pChar.description ? fillPromptPlaceholders(pChar.description, pChar.chatName || pChar.name, persona) : 'No description available.'}\n---\n`;
-                });
-                fullSystemPrompt += `\n`;
-            }
-        } else {
-            if (targetCharacter.instructions) fullSystemPrompt += `--- CHARACTER AI INSTRUCTIONS ---\n${applyUserPlaceholder(applyCharPlaceholder(targetCharacter.instructions, charNameForAI), persona).trim()}\n\n`;
-            if (targetCharacter.description) fullSystemPrompt += `--- CHARACTER DESCRIPTION ---\n${fillPromptPlaceholders(targetCharacter.description.trim(), charNameForAI, persona)}\n\n`;
-            const charLoreText = getLoreText(targetCharacter, loreScanText);
-            if (charLoreText) fullSystemPrompt += `--- CHARACTER LORE ---\n${fillPromptPlaceholders(charLoreText, charNameForAI, persona)}\n\n`;
-        }
-    } else if (type === 'story') {
-        fullSystemPrompt += getNarratorMetaInstruction();
-        fullSystemPrompt += `--- CHARACTERS IN SCENE ---\n`;
-        chat.participants.forEach(pid => {
-            const pChar = characters[pid];
-            if (pChar) fullSystemPrompt += `Character: ${pChar.name}\nDescription: ${pChar.description ? fillPromptPlaceholders(pChar.description, pChar.chatName || pChar.name, persona) : 'No description available.'}\n---\n`;
-        });
-        const mainCharacterForLore = characters[ownerCharacterId];
-        const mainLoreText = getLoreText(mainCharacterForLore, loreScanText);
-        if (mainLoreText) {
-            fullSystemPrompt += `\n--- LORE / BACKGROUND KNOWLEDGE ---\n${fillPromptPlaceholders(mainLoreText, charNameForAI, persona)}\n\n`;
-        }
-    } else {
-        if (chat.participants && chat.participants.length > 1) {
-            fullSystemPrompt += `--- CHARACTERS IN SCENE ---\n`;
-            chat.participants.forEach(pid => {
-                const pChar = characters[pid];
-                if (pChar) fullSystemPrompt += `Character: ${pChar.name}\nDescription: ${pChar.description ? fillPromptPlaceholders(pChar.description, pChar.chatName || pChar.name, persona) : 'No description available.'}\n---\n`;
-            });
-            fullSystemPrompt += `\n`;
-        }
-        if (targetCharacter.instructions) fullSystemPrompt += `--- CHARACTER AI INSTRUCTIONS ---\n${applyUserPlaceholder(applyCharPlaceholder(targetCharacter.instructions, charNameForAI), persona).trim()}\n\n`;
-        if (targetCharacter.description) fullSystemPrompt += `--- CHARACTER DESCRIPTION ---\n${fillPromptPlaceholders(targetCharacter.description.trim(), charNameForAI, persona)}\n\n`;
-        const targetLoreText = getLoreText(targetCharacter, loreScanText);
-        if (targetLoreText) fullSystemPrompt += `--- LORE / BACKGROUND KNOWLEDGE ---\n${fillPromptPlaceholders(targetLoreText, charNameForAI, persona)}\n\n`;
-    }
-    fullSystemPrompt += getMoodSystemContext({
-        mood: chat.mood,
-        characterName: charNameForAI,
-        isNarration: isWorldChat || type === 'story'
-    });
-    const chatMemoriesText = getChatMemories(chat);
-    if (chatMemoriesText) {
-        fullSystemPrompt += `--- CHAT MEMORIES (HIGH PRIORITY, persist for this chat only; distinct from the initial scenario / first message) ---\n${fillPromptPlaceholders(chatMemoriesText, charNameForAI, persona)}\n\n`;
-    }
-    fullSystemPrompt += getReplyLengthInstruction(replyLength);
-    const isMultiSpeakerScene = !!(chat.participants && chat.participants.length > 1);
-    const needsSpeakerExclusivity = type === 'dialog' && isMultiSpeakerScene;
-    if (needsSpeakerExclusivity) {
-        fullSystemPrompt += getSpeakerExclusivityInstruction(charNameForAI, getOtherSpeakerNames(chat, targetCharId));
-    }
+    const needsSpeakerExclusivity = type === 'dialog' && (chat.participants || []).length > 1;
+    const fullSystemPrompt = buildChatSystemPrompt({ chat, ownerCharacterId, targetCharId, type, persona, loreScanText, modelSettings });
     const finalMessageForAPI = messageForAPI;
     const globalDialogReminder = applyUserPlaceholder(applyCharPlaceholder((modelSettings && modelSettings.reminder) ? modelSettings.reminder.trim() : '', charNameForAI), persona);
     const globalNarratorReminder = applyUserPlaceholder(applyCharPlaceholder((modelSettings && modelSettings.narratorReminder) ? modelSettings.narratorReminder.trim() : '', charNameForAI), persona);
@@ -6862,7 +7339,8 @@ const apiKeyToSend = (modelSettings && modelSettings.apiKey) || appSettings.apiK
 const targetApiUrlToSend = (modelSettings && modelSettings.targetApiUrl) || DEFAULT_API_URL;
 const reminderContent = [
     type === 'dialog' ? combinedDialogReminder : combinedNarratorReminder,
-    needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : ''
+    needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : '',
+    getMoodReminderLine({ mood: chat.mood, characterName: charNameForAI, isNarration: isWorldChat || type === 'story', automatic: autoAtmosphereEnabled })
 ].filter(Boolean).join('\n');
 const lastUserContent = reminderContent
     ? `${finalMessageForAPI}\n[${reminderContent}]`
@@ -6889,6 +7367,7 @@ const response = await providerFetch(fetchUrl, {
     signal: streamSignal,
     body: fetchBody
 }, currentModelId, text => showBubbleStatus(newMessageId, text));
+watchForStop(response, messages, { url: targetApiUrlToSend, apiKey: apiKeyToSend, signal: streamSignal, chat });
 
     clearStreamTimers();
             if (response.status === 429) {
@@ -6962,7 +7441,7 @@ const response = await providerFetch(fetchUrl, {
             // A provider that fails after the stream has started reports it as
             // an error object inside the 200 response.
             if (parsed.error) streamError = requestError(parsed.error.message || JSON.stringify(parsed.error), parsed.error.code);
-            if (parsed.usage) recordUsageCost(parsed.usage, chat);
+            if (parsed.usage) recordUsageCost(parsed.usage, chat, { request: messages, modelId: currentModelId });
             const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
             const reasoningDelta = extractReasoningDelta(delta);
             if (delta?.content) {
@@ -7000,7 +7479,7 @@ const response = await providerFetch(fetchUrl, {
 
                 if (streamThinkText !== null && reasoningBuf === '' && ensureThinkBlockPresent()) {
                     thinkBlockEl.classList.remove('hidden');
-                    thinkBlockEl.open = true;
+                    thinkBlockEl.open = !chat.gameSecret;
                     const sanitizedThink = sanitizeModelOutput(streamThinkText);
                     thinkTypewriter.update(sanitizedThink, t => { if (thinkBlockContentEl) { thinkBlockContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
                     if (streamThinkComplete) {
@@ -7012,7 +7491,7 @@ const response = await providerFetch(fetchUrl, {
                 reasoningBuf += reasoningDelta;
                 if (ensureThinkBlockPresent()) {
                     thinkBlockEl.classList.remove('hidden');
-                    thinkBlockEl.open = true;
+                    thinkBlockEl.open = !chat.gameSecret;
                     const sanitizedReasoning = sanitizeModelOutput(reasoningBuf.trim());
                     thinkTypewriter.update(sanitizedReasoning, t => { if (thinkBlockContentEl) { thinkBlockContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
                     aiMessageObject.variations[0].think = sanitizedReasoning;
@@ -7228,6 +7707,7 @@ async function handleRegenerate(messageId) {
     chatTurnInProgress = true;
     // The reply they belong to is about to be rewritten.
     cancelReplyOptions();
+    delete chat.replyOptions;
 
 let mainContentEl = null;
 let thinkBlockEl = null;
@@ -7305,7 +7785,7 @@ if (messageElement) {
         userMessageForAPI = getOpeningPrompt(chat);
         historyForAPIcall = [];
     } else if (precedingMessage.sender === 'user') {
-        userMessageForAPI = precedingMessage.main;
+        userMessageForAPI = withDiceNote(precedingMessage);
         userImagesForAPI = precedingMessage.images;
         linkMessage = precedingMessage;
         historyForAPIcall = promptHistory.slice(0, -1);
@@ -7415,12 +7895,14 @@ let characterNarratorReminder = fillPromptPlaceholders(speakerCharacter.narrator
     fullSystemPrompt += getMoodSystemContext({
         mood: chat.mood,
         characterName: charNameForAI,
-        isNarration: isWorldRegenChat || messageType === 'story'
+        isNarration: isWorldRegenChat || messageType === 'story',
+        automatic: autoAtmosphereEnabled
     });
     const chatMemoriesText = getChatMemories(chat);
     if (chatMemoriesText) {
         fullSystemPrompt += `--- CHAT MEMORIES (HIGH PRIORITY, persist for this chat only; distinct from the initial scenario / first message) ---\n${fillPromptPlaceholders(chatMemoriesText, charNameForAI, persona)}\n\n`;
     }
+    fullSystemPrompt += getGameSecretContext(chat);
     fullSystemPrompt += getReplyLengthInstruction(replyLength);
     const needsSpeakerExclusivity = messageType === 'dialog' && isMultiChar;
     if (needsSpeakerExclusivity) {
@@ -7477,7 +7959,8 @@ const startTime = Date.now();
 const targetApiUrlToSend = (modelSettings && modelSettings.targetApiUrl) || DEFAULT_API_URL;
 const reminderContent = [
     messageType === 'dialog' ? combinedDialogReminder : combinedNarratorReminder,
-    needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : ''
+    needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : '',
+    getMoodReminderLine({ mood: chat.mood, characterName: charNameForAI, isNarration: isWorldRegenChat || messageType === 'story', automatic: autoAtmosphereEnabled })
 ].filter(Boolean).join('\n');
 const lastUserContent = reminderContent
     ? `${messageForAPIRegen}\n[${reminderContent}]`
@@ -7504,6 +7987,7 @@ const response = await providerFetch(fetchUrl, {
     signal: streamSignal,
     body: fetchBody
 }, currentModelId, text => showBubbleStatus(messageId, text));
+watchForStop(response, messages, { url: targetApiUrlToSend, apiKey: apiKeyToSend, signal: streamSignal, chat });
             clearStreamTimers();
             if (response.status === 429) {
                 const limitText = await response.text().catch(() => '');
@@ -7573,7 +8057,7 @@ const response = await providerFetch(fetchUrl, {
         try {
             const parsed = JSON.parse(dataContent);
             if (parsed.error) streamError = requestError(parsed.error.message || JSON.stringify(parsed.error), parsed.error.code);
-            if (parsed.usage) recordUsageCost(parsed.usage, chat);
+            if (parsed.usage) recordUsageCost(parsed.usage, chat, { request: messages, modelId: currentModelId });
             const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
             const reasoningDelta = extractReasoningDelta(delta);
             if (delta?.content) {
@@ -7609,7 +8093,7 @@ const response = await providerFetch(fetchUrl, {
 
                 if (streamThinkText !== null && reasoningBuf === '' && ensureThinkBlockPresent()) {
                     thinkBlockEl.classList.remove('hidden');
-                    if (!thinkOpened) { thinkBlockEl.open = true; thinkOpened = true; }
+                    if (!thinkOpened) { thinkBlockEl.open = !chat.gameSecret; thinkOpened = true; }
                     const sanitizedThink = sanitizeModelOutput(streamThinkText);
                     thinkTypewriter.update(sanitizedThink, t => { if (thinkContentEl) { thinkContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
                     if (streamThinkComplete) {
@@ -7622,7 +8106,7 @@ const response = await providerFetch(fetchUrl, {
                 reasoningBuf += reasoningDelta;
                 if (ensureThinkBlockPresent()) {
                     thinkBlockEl.classList.remove('hidden');
-                    if (!thinkOpened) { thinkBlockEl.open = true; thinkOpened = true; }
+                    if (!thinkOpened) { thinkBlockEl.open = !chat.gameSecret; thinkOpened = true; }
                     const sanitizedReasoning = sanitizeModelOutput(reasoningBuf.trim());
                     thinkTypewriter.update(sanitizedReasoning, t => { if (thinkContentEl) { thinkContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
                     message.variations[regenVariantIndex].think = sanitizedReasoning;
@@ -7835,6 +8319,7 @@ async function handleContinue(messageId) {
     chatTurnInProgress = true;
     // The reply they belong to is about to grow a new ending.
     cancelReplyOptions();
+    delete chat.replyOptions;
     // Declared here rather than assigned into the global scope by accident,
     // which is what the abort branch below used to do.
     let streamAbortedByUser = false;
@@ -8003,12 +8488,14 @@ let characterNarratorReminder = fillPromptPlaceholders(speakerCharacter.narrator
     fullSystemPrompt += getMoodSystemContext({
         mood: chat.mood,
         characterName: charNameForAI,
-        isNarration: isWorldContChat || messageType === 'story'
+        isNarration: isWorldContChat || messageType === 'story',
+        automatic: autoAtmosphereEnabled
     });
     const chatMemoriesText = getChatMemories(chat);
     if (chatMemoriesText) {
         fullSystemPrompt += `--- CHAT MEMORIES (HIGH PRIORITY, persist for this chat only; distinct from the initial scenario / first message) ---\n${fillPromptPlaceholders(chatMemoriesText, charNameForAI, persona)}\n\n`;
     }
+    fullSystemPrompt += getGameSecretContext(chat);
     fullSystemPrompt += getReplyLengthInstruction(replyLength);
     const needsSpeakerExclusivity = messageType === 'dialog' && isMultiChar;
     if (needsSpeakerExclusivity) {
@@ -8058,7 +8545,8 @@ const clearStreamTimers = () => {
 const targetApiUrlToSend = (modelSettings && modelSettings.targetApiUrl) || DEFAULT_API_URL;
 const reminderContent = [
     messageType === 'dialog' ? combinedDialogReminder : combinedNarratorReminder,
-    needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : ''
+    needsSpeakerExclusivity ? getSpeakerExclusivityReminderLine(charNameForAI) : '',
+    getMoodReminderLine({ mood: chat.mood, characterName: charNameForAI, isNarration: isWorldContChat || messageType === 'story', automatic: autoAtmosphereEnabled })
 ].filter(Boolean).join('\n');
 const lastUserContent = reminderContent
     ? `${messageForAPI}\n[${reminderContent}]`
@@ -8085,6 +8573,7 @@ const response = await providerFetch(fetchUrl, {
     signal: streamSignal,
     body: fetchBody
 }, currentModelId, text => showBubbleStatus(messageId, originalText + " " + text));
+watchForStop(response, messages, { url: targetApiUrlToSend, apiKey: apiKeyToSend, signal: streamSignal, chat });
             clearStreamTimers();
 
             if (response.status === 429) {
@@ -8144,7 +8633,7 @@ const response = await providerFetch(fetchUrl, {
                     try {
                         const parsed = JSON.parse(dataContent);
                         if (parsed.error) streamError = requestError(parsed.error.message || JSON.stringify(parsed.error), parsed.error.code);
-                        if (parsed.usage) recordUsageCost(parsed.usage, chat);
+                        if (parsed.usage) recordUsageCost(parsed.usage, chat, { request: messages, modelId: currentModelId });
                         const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
                         const reasoningDelta = extractReasoningDelta(delta);
 
@@ -8188,7 +8677,7 @@ const response = await providerFetch(fetchUrl, {
 
                             if (streamThinkText !== null && reasoningBuf === '' && ensureThinkBlockPresent()) {
                                 thinkBlockEl.classList.remove('hidden');
-                                if (!thinkOpened) { thinkBlockEl.open = true; thinkOpened = true; }
+                                if (!thinkOpened) { thinkBlockEl.open = !chat.gameSecret; thinkOpened = true; }
                                 const sanitizedThink = sanitizeModelOutput(streamThinkText);
                                 thinkTypewriter.update(sanitizedThink, t => { if (thinkContentEl) { thinkContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
                                 if (streamThinkComplete) {
@@ -8201,7 +8690,7 @@ const response = await providerFetch(fetchUrl, {
                            if (ensureThinkBlockPresent()) {
                                const sanitizedReasoning = sanitizeModelOutput(reasoningBuf.trim());
                                thinkBlockEl.classList.remove('hidden');
-                               if (!thinkOpened) { thinkBlockEl.open = true; thinkOpened = true; }
+                               if (!thinkOpened) { thinkBlockEl.open = !chat.gameSecret; thinkOpened = true; }
                                thinkTypewriter.update(sanitizedReasoning, t => { if (thinkContentEl) { thinkContentEl.innerHTML = `&lt;think&gt;<br>${formatSubString(t)}<br>&lt;/think&gt;`; if (chatWindow._autoScroll !== false) chatWindow.scrollTop = chatWindow.scrollHeight; } });
                                activeVariant.think = sanitizedReasoning;
                            }
@@ -8545,7 +9034,7 @@ function openWorldCharPickerModal() {
     if (!modal) {
         modal = document.createElement('div');
         modal.id = 'worldCharPickerModal';
-        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;justify-content:center;align-items:center;z-index:2200;';
+        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:var(--scrim);display:flex;justify-content:center;align-items:center;z-index:2200;';
         const panel = document.createElement('div');
         panel.className = 'modal-content';
         panel.style.cssText = 'max-width:600px;width:min(600px,92vw);';
@@ -8554,7 +9043,7 @@ function openWorldCharPickerModal() {
           <p>Choose the characters for this world:</p>
           <div class="modal-search-container" style="display:flex;align-items:center;gap:10px;">
             <input type="search" id="worldCharPickerSearch" class="modal-search-input" placeholder="🔎 Search Character…">
-            <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:#dcddde;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:var(--text);">
               <input id="worldCharPickerSelectAll" type="checkbox">
               <span>Select all</span>
             </label>
@@ -8604,7 +9093,7 @@ function renderWorldCharPickerModalList() {
     list.innerHTML = '';
     if (chars.length === 0) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'padding:10px;color:rgba(255,255,255,0.4);font-style:italic;text-align:center;';
+        empty.style.cssText = 'padding:10px;color:var(--text-3);font-style:italic;text-align:center;';
         empty.textContent = 'No characters found.';
         list.appendChild(empty);
         updateWorldCharPickerSelectAll();
@@ -9234,6 +9723,7 @@ async function confirmParticipantSelection() {
     await saveSingleCharacterToDB(characters[currentCharacterId]);
     updateTokenCount();
     renderParticipantIcons();
+    updateChatReplyControls();
     if (activeGroupParticipantId && !next.includes(activeGroupParticipantId)) {
         clearActiveGroupParticipant();
     }
@@ -9333,7 +9823,7 @@ function openPersonaDefaultCharacterPicker(personaId) {
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'personaDefaultCharacterPickerModal';
-    modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:flex;justify-content:center;align-items:center;z-index:2200;';
+    modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:var(--scrim);display:flex;justify-content:center;align-items:center;z-index:2200;';
     const panel = document.createElement('div');
     panel.className = 'modal-content';
     panel.style.cssText = 'max-width:600px;width:min(600px,92vw);';
@@ -9342,7 +9832,7 @@ function openPersonaDefaultCharacterPicker(personaId) {
       <p id="personaDefaultCharacterPickerDescription"></p>
       <div class="modal-search-container" style="display:flex;align-items:center;gap:10px;">
         <input type="search" id="personaDefaultCharacterPickerSearch" class="modal-search-input" placeholder="🔎 Search Character or World…">
-        <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:#dcddde;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:var(--text);">
           <input id="personaDefaultCharacterPickerSelectAll" type="checkbox">
           <span>Select all</span>
         </label>
@@ -9411,7 +9901,7 @@ function renderPersonaDefaultCharacterPickerList() {
   list.innerHTML = '';
   if (cards.length === 0) {
     const empty = document.createElement('div');
-    empty.style.cssText = 'padding:10px;color:rgba(255,255,255,0.4);font-style:italic;text-align:center;';
+    empty.style.cssText = 'padding:10px;color:var(--text-3);font-style:italic;text-align:center;';
     empty.textContent = 'No characters or worlds found.';
     list.appendChild(empty);
     updatePersonaDefaultCharacterPickerSelectAll();
@@ -11948,6 +12438,7 @@ const bgSlideshow = (() => {
         // Under the current slide, so dropping a leftover state is invisible.
         incoming.classList.remove('is-shown');
         paintSlide(incoming, img, slide);
+        fxSceneChanged(slide.src);
         incoming.style.zIndex = '2';
         outgoing.style.zIndex = '1';
         void incoming.offsetWidth;   // start the fade from 0
@@ -12282,10 +12773,10 @@ personaEditorAvatarImg.onerror = () => {
     }
 
     // ── Feature E: Ambient Particle Effects ──
-    // Anime-style ambient effects on #particle-canvas. Petals, leaves, snowflakes, glows and smoke
-    // puffs are sprites pre-rendered in the Particle Effect Builder (Anime style); the flat ones come
-    // with a lit and a shadow face so they can be toon-shaded while they tumble. Motion is simulated
-    // here in seconds, so every effect runs at the same speed on 60 Hz and 120 Hz screens.
+    // Ambient effects on #particle-canvas, two layers: "air" (fog, steam, dusk, aurora,
+    // firelight; a small shader; petals and leaves go without) and the particles in it (sprites
+    // painted in code; petals and leaves have a lit and a shadow face and are shaded while they
+    // tumble). Motion is simulated in seconds, so every effect runs at the same speed on 60 Hz and 120 Hz screens.
     const particleCanvas = document.getElementById('particle-canvas');
     const particleCtx = particleCanvas ? particleCanvas.getContext('2d') : null;
     let particleAnimId = null;
@@ -12332,77 +12823,79 @@ personaEditorAvatarImg.onerror = () => {
         particleBtn.classList.toggle('particle-active', effect !== 'none');
     }
 
-    // Sprites from the Particle Effect Builder (WebP, transparent). *_lit / *_shade: the same flake
-    // face-on, lit by the key light and turned away from it.
-    const FX_SPRITE_DATA = {
-        darkA: 'data:image/webp;base64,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',
-        darkB: 'data:image/webp;base64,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',
-        glowCool: 'data:image/webp;base64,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',
-        glowEmber: 'data:image/webp;base64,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',
-        glowEmberCool: 'data:image/webp;base64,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',
-        glowEmberHot: 'data:image/webp;base64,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',
-        glowFirefly: 'data:image/webp;base64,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',
-        glowViolet: 'data:image/webp;base64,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',
-        leafAmber_lit: 'data:image/webp;base64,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',
-        leafAmber_shade: 'data:image/webp;base64,UklGRpgFAABXRUJQVlA4WAoAAAAwAAAARwAARwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBI+wEAAA2QLUm2aVt9fI+tt2vbtm3btm3btm3btm3b9r1rjh7zAyJiAsCYF1thxbCxaPrUCmuAmcVsMAhAxlId9GVLDwBtTm7TFjYFf7pN6vhU2VL8PWb/yrp649/5MvTVlDX7f6DnypOKRuJ/3cY11FMO/58h0Uwtft0doPPot0oaw2m8IiN1hDZzhM6TnqkYCefeXbtoSJnQABocOqlgPIz27coXL8xMkVtn6VrBcL0pbH6FTNVa8pasFEz7519G1twY6k/mihdoLvOrc1StIFh/MpNfIYlaS94SpYOkf6LDRPlEkG8LUUaZ9Id5/JLJZDrAkwqy3ul202QVQrY9NJmkMhyiySKVZR9NiFTIc5Z4EI96SOIvF+sGSbCcxxcSH7nQZyRhckEvSaLloh+QPIgWewPSp2FiN61xj+VMMrH7LG/dYwh9fMmCp2FCT0B7OL3QSZ7VxYWW8KzN4y3ydQ3Ps1O5RTaAeEk5kSVMa/N4C3xdw/RsV2mBBaBuMdDb2NN+XM+6TjDWBuSzwooYOnCFDR17eBv50BD0Z7vP8zbwoTwUbhw3J8jRy2pQua3T/LgOLtSB0ivVRmT6r+MtoPZZsfDuaf6xfsptaF7d+1ubiu7A+i5Qf3KY5zTUvwcbnk+Ms7Di0VS4YAc8+g5LnrbG9W+2OOZli+uetjjGAQBWUDggpgEAAFANAJ0BKkgASAA+MRKHQqMhDC7GKhgBglAGoEDnwD8XPyO3wGGBfJfxr/s28Af0ndAfoB+gHsS/4DrAP0A4DP9bvQI/2H+A+BD9Hf0z+Ab9JwZeRcSRwS33gvJgKQQ0oCNvNX/PZ7aTUFBXcIRJ473tGAAA/v7usw+qCfwf8eVYQyu2djE2PM7zLHH7x94JB/R1Vo+hWphxJiMdCt8lPqixYqtv9d6dmM/dCqE9AvywvcKVAjrAydZJP//y5Flte5rwdJdsP/xGWEeSSf/TqUVBv6ZPLcYHAvsHx/V/5lpzVvX+0k/8s431GbUFNedSuaQVFCcf//5s1epnkD3HYfoFaJKVqy3wduRz/b4A+z7e+N+6NFd3Ur+IIGiBmD+h4Y3ODnSPihYt4UU4DgvVwsgWnghbKQLnKvvDDgZnMYa0vIGA//8/PhSjjGTnTsb+BMViw78zez9/H2xXl/2YEVZdqdHJLMCeSsMu7veqzaT6v7Mk+AHEodJFA7Cn/qjrbHuwWdeMaEiStHoC7R26YpH//+T8qCZfpSfCeJbW9ag/X9G0IAAA',
-        leafBrown_lit: 'data:image/webp;base64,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',
-        leafBrown_shade: 'data:image/webp;base64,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',
-        leafGold_lit: 'data:image/webp;base64,UklGRtYGAABXRUJQVlA4WAoAAAAwAAAARwAARwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBI8gEAAA2QKEmyaVt94657n23btm3btm3btm3btm3bto29pmd9QERMABiLYzWcGGko2j5wwmZgeX4XjAeQtHFjffniAkCje6u1RRqLv47r+0DZKvw96vDyuobh31kLd9aUL9l/oNPWI4pG4b9nV9dTC/+fMPd4LSFbe0C7KS+VtILXmOUH64hY2xPazXmoYhy8m/7tNaSLZgHVLh5RMA1WB7fnS+pjJ+e7I3StYLnuVLYQ+W3VXvaKrBxsm/LzyVpbQ6MJXElhP1nAI1StBFB3KlOI/BK1l70iygRJk3k3UUERFNxIlEkm2RmeEAlkMh3gyQRZU2iNI5DpAE1GqTTHaHJL5d5OY6TMV5bkEI9xiyS0XOLzJKHkzFcSIxfwI0kIuZAvSWLIxbhFciuG2EuQvgohdovlbVCxpyz7M4vdYHkVQuwmC94GFXoJ2t3ZhY7wrC0qtIRnRTHjiIdXsolsAfGSciJLmFYUM454eKKQwApQ1x9vrL3twPVwwChrrUE+PnFOS2cPsKF9f2PlW1XQHxky31j4Vh4KV8yZFczT2xpQuWbA4qgeblaC0rO1pyX7r2vVoPZBgSTdE/1j14y90Lywd9COpQHsagf1RwaGmYwWp+DCq3FxEU7ckQuH3YD3X344Yp8fHPnooyt2B3TFY19X7ApGAVZQOCDuAgAAUBQAnQEqSABIAD4xFolCoiEhFm2czCADBLELwAEqaB0g/x38Vfyg6nPcLuJ6AG8AejFwB/dvyk/nP1b5Rz/C84B6gP0Y9If+wewD9OfYA/QDgGP1O9Un+hf8r/IfAR+x/7Z/AR+rX/NaQK2OWBpQWiN2abUExhSoCBmOPUouL7gU1G+OwTsKO+qgs6P/vjQa8k+QxkaNSqSzm+MKZlHQj3BBstCUCO6LyaAAAP7+7rKP/C7Tnqbw/g5E0Tgbm10x58/0sTCGY1GSSDvm1+47CMc4+ANvfexgrUOru/Z1xDU8amz9yFMDXY+Kw2BEXOEpWHzSjPucQ/EUwfNNZoh8YtLtF2HdOof9hZWjOwE1K15B368OPyXOY/LhV/yKpaFVCGVTmQm30MpJrg2OWTJHq06vICCThV+7sxi6HbCo//1ph5GC4hv//PHanrUxQOIX/H44iZyTHpfTIPciWeT+yQuPk3aNCjn51gW1n+wN/P09ffeN7wWs65GHcudp/2B8xkZwKWGm2pJdluYXPZ6mOPzLkHMtVdnibVeRIGbfCn2x5SalgNGM80bzKpwn9t38Vf6uzHrScU4a4tUYqJ5P/9wADvZBLltSNiZ+b3QP/PDc7sFNfCs/y/7AerzZ/KHl92ZsFNjb+3e6fOM0T3sGo8z1e0Hq9M7SgTeUAnhvb8R1CZUYS0LA3333ZO3I8yN4lY0LvfrXDw5uXTwND6sJiswBZu1xUPL2KX+NaRHYxWjS3sgrQt63/m5DfbMH/nJWUG+CK1LWu8M+/nHfm44STFt4aOx73J/0kHlaFasszUbnPbmsFn1Mzhh30tg407/y0J7pURKf0XI8q5QT0ecPmm0KYG83AZfkm2xzSzjcR0vGADZ+eVNEdGXD/6RVPmgrpXeXngh/PJ1H6JNNi7/5uZBdMsJY0TI7KhU5l//+5qGx+1+OkyWhhmyliXjSG3yz6Jz/artX//u6/Sopsvqv+XUytxWMRjiuLQWgAAAA',
-        leafGold_shade: 'data:image/webp;base64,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',
-        leafOlive_lit: 'data:image/webp;base64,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',
-        leafOlive_shade: 'data:image/webp;base64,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',
-        mapleOrange_lit: 'data:image/webp;base64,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',
-        mapleOrange_shade: 'data:image/webp;base64,UklGRoIIAABXRUJQVlA4WAoAAAAwAAAATwAATwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIAAMAAA0kAUmKyoiIRha2bYfcvLO5trGt2rZtxrbtHNftmW27sZPatm3GSbWoO/PP7D//leOImAA2tbU3+R1EQ7LFQjZEcjDQEdDb2js7FjgYYP1+FETEBDCNbKvVkSiQuRH6bwOZLYqhBn5UETEBoNP5fGu8Hv4OzHTOAdD6gEc1K8z24v/Wu9yaGbEM/N1is9gQxQkgWrObBcNCQbh5/XX52S0Bqf6u1GrZ7QB5x4wU2X02JcNvyP7iUBFV8js/XMQF+V3qq09UXSc/FLsRnQQDT44lOswCWxDb1jCgHVn75wxwIGv9mgEdyLrfl8UwG00VSTsyp/ckk8xeXNfdrPFOI6wB1ZbDBHpkej8JJqeiXd8XV++2e2G+s3zBb7Zn7g2BbhDp8lag33wAinYDpaUv3wUlg1A/J+ktn2jTz3wu6yAsjLJBTzsSwOXgsjxpBKNDQDwTuNiNBK2XTVi6qlki26QQiGxR97sTARbZKefyDn8WY6Y/efJ4iN5RTz/3IwMU07wnfhRzaDQkPAm+JUYMAIWdmNaQ0sflztIXR+Xn4KofjJFFTow5vrKIOQ65GcjgqTmaPbyndKTsVZEQ64W9VSq31K7UXN9cgh++LV6dFUvJ5g2gNc5omYIC9ZwG0LuyslBfZ2pfUH14TY6+jtS+oPzwmhx9nah9Qf3hNbvNdaDygwwPZ+wcJNkVb8jyfew+c4magiDPMYshtfnhtEsy8PS0g/Tttj8uKqNs9jzo1iDUfdqC+VRlQfeK9OU0eYFG86FVFPlSgaB99JhNocO/opmaQRBWbWhqpT90qIJHde8wNObhlgL6/S/Qt30uoFFfvDco1g9Fa28CQFPB3Eg+9LtBzZPqYYr/9h4D7+dLxsNwUgve5owJwf/9OmULavOWvxnQdlDbZ5UQNgVMP/MBIRN7331w9wqofnvl5ZWXIOUA7rcQIm+jxWkL2NYwhQO430xhrzGg1DJFCRh/ZQoHcL+Zwl4loNQypeUrQc6jBAj5KPdXgR5HEdzdtFlniZPfKlZQOCCMAwAAUBcAnQEqUABQAD4xFIdCoiEMzVaaEAGCWgA0jEAOqW+z1r8O/2Z6rjm3s3+2nUMF365vsf48/zn6Y+iLzAP0r/s35K/yXuPeYD9AP95/t/Uz6wD9IPRA9iD0AP1a9Mb9bvgv/Z39WfgL/kn9A/5zSn2zoN/djdB2sFTdzM7CTGTH5TgFTdLwcv698XF3qzpOb+PCVpd46/CpzBqw9rmHdJ4/IQ+lxr8kNVzfyMNiUVUpUpnlKG2k5U/w9f+xeB1c4swAAP7/YBr73igfivFcGrEZ8FiKUSyhfPW03VMsR5wAy9wk3y6g4IwDBsaQRX4XVU//S+26kkt7rzMryLtX64oPxPXbZtMLk/9K7iTXcTH/lwxSiONEJPFzroBZJpWLaHr/2Hv58Q6QFfSr3RY/nrrqPr0bTVMe9Y1hNgfj/nV1K3ufGwuk7S7sGFaKxlAVcjDiPCDbTiBlxs42GcwQ9xPlbBeisWSCb/+aCa/0aYX93meRr6bKHiwdGQTwhmN138340Im+F+cQulcVhG1QvnQNTw64T6maRImrCcFuO5eJZ5uhSHSJfaAeAoZc6xaFPU9NCWoxauztFnsa7+pHRO6wKEHtdlNZ5CxM/jCjVyuJ9mOupCCL+zQc7mEkG7b3sRiU+6LaCkqhse//lCPGkviNCrWK1Gg663PMVRiJQv3rf/kwCnAcz7vsinHyxWQAHZKwukQHUOUXgQMemFP6q/Y3ZGbbAsFX2wGOO0/LAaft1L6ATMke62Xr9eqAaR4f1e6Rt6jd7OJi0t4Z2zMUULmRRHtIJKlTe+RkPoLxaad2LPjfKctJvXNdmUeo//nZnGqwC9p6xE3syUqi2hvQZtnilLX4gXXkPKHxjHkX6WqN2VNQUdLndosNn0qgODO2h/FqmsQ0BudNvQ7Dkta6nXbNrbF7hEEEmASPi1UK9nckbwPgHsjAqI0IW027YfO+Vrs0ROAWNqn0Jr/XShy/+U5OjWFtj7X9a5Nd11lH8YTG1quODMzm8DECuLGEhkKFkOc9vj5DRHgpYiElo52usA3Y+3armkuq9SAy5AWc7dfsGULRkfntLPW0xzwdHbd/K9CpLTTJd8WXbqJ+QC8kHawZ0hxkmV1QJK33/x2lW5lFJkz8KjJDxlnVkFplvp+K37//vHVaSx84I9/I9hAAABV9//+od3pmH3Rs4GwQpEtNBBtguuA1kAAAAAA=',
-        mapleRed_lit: 'data:image/webp;base64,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',
-        mapleRed_shade: 'data:image/webp;base64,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',
-        petalA_lit: 'data:image/webp;base64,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',
-        petalA_shade: 'data:image/webp;base64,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',
-        petalB_lit: 'data:image/webp;base64,UklGRsIFAABXRUJQVlA4WAoAAAAwAAAAPwAAPwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBICgIAAA2QbNu2aTvz2bZfbNt2UrJt27Zt23ZSs23btp2Dteb5gYiYAMinS/6yF8bFvC/fA3nu9tUB70mbDBo1QoaQtTNPEKWbEYj/13R4AiC+B4CA6q3vDrrA0qotjD22lQOwHcZV+y4fz7EcFrO2aIdZMPcYGVOXIGguLLe9+zm1BaBOwxpv1WbA5sxoWC9buYNWP9iNh90GicN0MtWyJThgxwmVNdD3WFRXox8Y05acpVCbAj3GyNUAZ4qM28WakqDzRKmgvCxF90nlB6tH2e1C1WlQeZtQPE/YS6F0PEX2CyXyhL6SSQCvp89bkSQi5D0m4sMk/NuF6LPM4xii1zLvAoneydxPILovg69eNF8hfCkjzSmp0zlobkgdKkizV+pBPM1NqcO5PEl+n5Z6d74QyWGI7ylLskZuaxWSPXIXXTJSXIDi2uoUu5z2a5HGxQflCHZDdV4zgnk667KnVnu+XwfL6qlNhvKMpl5Kr5dpPZ8+SGk81OcXS63yepne83m9VUaBcEHR1ArXNzKg7XSFXqDc876q2KZfHGg9PFTodS+QPh8zVqgdaBfElhfZ8oEHDQakFrgzDMTPe033tvW1Jaj3rZhlqxXIF39uZWMu6FvXLWzp0Ho+VByS28LJvnDg+xpjM5tc7AZHvqgxJbPBxXZw6POag4oC2D8Ajn1erU5LTF8NJ7cKxgcoA1ZQOCDCAQAAUAsAnQEqQABAAD4xFIdCoiEM/mYAEAGCUAZif2HvJWtCA/gHWu+gB5X3sQftt6YBMqGIODIHo/OzeL3R79BiNrMxMLdlWUcoVfMhM5KOTxvPwQj7q5gVNjt5CAu7G9xmzaXwAP7//hiu/8bDjTskeCHDnQ/9PBJNNodI4tsLwc0wiYcvvQyqn8000+7DGX/4k6r018efEggXTNoVXKVlk/H5o4UTvgIphP9Gn3nXO8B8Z/D5nD8ZAYf6iLWLYBXXYs88Pl1FVbmoKRypxwXMQEy8XX8EcDDRtg8Sr43nXZOZtLeo/b7XP9XxvoqW+Ep//+jtvRbhxEJS9lqe2lWjaQTi9YWaZZOvL/VtSI5nLvBg/IxlCkiESj8gyomqmsYrGktZ/MfaX6/T0tnz7FYdYTrUVbJ6+xoqhwNRs46XHJTXsIVAERqjtHji18d6eGdlRgD82w10wlIQSnprtw1ldw0rlGh19k38CskKdNbjWeElBufsqq/3/N/AgWAJTomk/zfAIFSvviKXZVhphf/GnLzz6fNUncOg9gLkxjPZgE+/+5Dr82OFCmPTGPnmTBV2fotozUfY1qB5fHht/9f6AAAA',
-        petalB_shade: 'data:image/webp;base64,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',
-        petalC_lit: 'data:image/webp;base64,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',
-        petalC_shade: 'data:image/webp;base64,UklGRmAGAABXRUJQVlA4WAoAAAAwAAAAPwAAPwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIDQIAAA2QKEmyaVt9bT3btm3btm3btm3btm3bfhfP9tuY6f0DETEBkE+R4Ot+GBf0unkf5FnaVQW8Jq83aFgXyaOunnaGKMW0APy/qt0LAHG6AfCv2upx/8ssLVvB2H1bMQDbYFyx74pRHMtgMW3LVpgFc/ehcWsRBM+C5ZZPviSwANRsWO2N2jTYnBYD1ouWbafVF3bjwG7dBIN10la1Jdhv2xmVVdB3X1RLoy8YkxaZrlCLAl1Hy9UEZ8LUW8QakqDjeKngrCx5D0vlBKtH8S1CVWlQdrNQHJ6QCKEUPPkPCsXlCYmQSQBeD783IvGJkO2UiBeT8G8Xoi8yr6IRvZV5E0z0RuZhfKKHMvjmSfMNwtdT0lyQOpeJ5rbUsVw0B6Sexqa5J3UsiyfLWam313KSnIT4rmIkq+U2lSPZIXfFLSXFtd9yWFWNYicUV1dl+D1X4+rTYgS7oDq3McFcnVWZE6u9PqCDxXXVJkN5WmMvpbcLtV5PHaA0Fupz8ydRebNQ7/WcnirDQTgvXxKFWxsY0HqqQi9Q7vpYUWz9Lw40GxUs9KYbSEOHjRNqBdr5MUqKbPzEg3r9kgjcHwri0O5TvW19aQHqQ8un22oJ8gVfWtiYAfqW9XJaOr6BDyWGZrZwtjcc+K7a6LQml7vCkaHVJqY1uNweDg2tNigPgCP94NjQirVaYtJqOLlVID5DGQBWUDggXAIAAFARAJ0BKkAAQAA+MRSHQqIhDH47JBABgloAM0ECgHvxf46c+3sGQ8+VXtAeIr0gPMB+u/6wcIB/bP6N6p/qNegB+tfqff5j9bv//8hP7dfsr8AH7M//9pL4CZWA20PcDIwXzQaKEoWxzA95K3cnutUsHFSnYOL1Uv4NGSoGZF4PKZVfefVu93280yWZ6OwzinSgYAD+//4Yrv/yAiopp6Nq30UN735yvJ3939Tj+MtEyrSjoiugAqvL8ACrmHd3IT+/mMqiQn7rFhcr/uHuXk6JczYZygl2Mst/Z6Jl/9qulXod+6sa0CwXEhiuBywg4aSssRZl6YQNWJjEfpKJ6QjRjUeqxB874OrlcRI6ldX47gYapexSyirC/Ll6yUD6fbp4KWXT4/PdXk5UpaMpj36qY7DDUayDZrB//FVT+BBsDeA9WDXKSYidJydR1maa44cN96U6o0hJjYVhjvRorfBHo7LqahdSUswpoOdCADtyVWBe2f4UwHhcnNL0hoebBSdJznhbyGNekhpLoAjWk74fE4mvDL8sYUm8fSp9qCr/L5YS+tYH6tsm4Ymie1qktQG/Tx+oYpvK+w0HuaE/hM+OFR7Uqamp0+lmtCN6VIo/AhfhBrfVbCYq0mB3U/optVvBynJmjsAdfxG6O5CDgWTAi6LB0eKc/n/AltSB6To1DzQOktZoVCeJ9pp3OYS+nleucUBWfMQF2B31rW2uNFZY2cGBJnw05l1F1ypH5//+VqGdBdQLYuRnijcQixhh0qO7UGkdmnRsaZQ373Jz6Zh5gpfw0f+i2gAAAAA=',
-        puffA: 'data:image/webp;base64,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',
-        puffB: 'data:image/webp;base64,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',
-        puffC: 'data:image/webp;base64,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',
-        snowflake_lit: 'data:image/webp;base64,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',
-        snowflake_shade: 'data:image/webp;base64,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',
-    };
-    const fxImages = {};
-    const fxCache = {};
-    let fxSpritesReady = null;
-    function fxLoadSprites() {
-        if (fxSpritesReady) return fxSpritesReady;
-        fxSpritesReady = Promise.all(Object.keys(FX_SPRITE_DATA).map(name => new Promise(resolve => {
-            const img = new Image();
-            img.onload = () => { fxImages[name] = img; resolve(); };
-            img.onerror = () => resolve();
-            img.src = FX_SPRITE_DATA[name];
-        })));
-        return fxSpritesReady;
+    // ── scene: how bright is the picture behind the chat (0 = black, 1 = white)? ──
+    // Light effects need some dusk around them to be seen at all. On a bright picture they bring
+    // more of it, on a dark one next to none.
+    const fxScene = { b: 0.5, to: 0.5, picture: false, token: null };
+    function fxSceneChanged(url) {
+        const token = fxScene.token = {};
+        fxScene.picture = !!url;
+        const set = (value) => { if (token === fxScene.token) fxScene.to = value; };
+        if (!url) { set(document.documentElement.classList.contains('light') ? 0.84 : 0.06); return; }
+        const img = new Image();
+        if (/^https?:/i.test(url)) img.crossOrigin = 'anonymous';
+        img.onload = () => {
+            try {
+                const c = fxCanvas(24, 16), g = c.getContext('2d');
+                g.drawImage(img, 0, 0, 24, 16);
+                const px = g.getImageData(0, 0, 24, 16).data;
+                let sum = 0;
+                for (let i = 0; i < px.length; i += 4) sum += px[i] * 0.2126 + px[i + 1] * 0.7152 + px[i + 2] * 0.0722;
+                set(sum / (px.length / 4) / 255);
+            } catch (e) { set(0.5); }   // a picture from a server that does not let its pixels be read
+        };
+        img.onerror = () => set(0.5);
+        img.src = url;
     }
+    window.addEventListener('ccc-design-change', () => { if (!fxScene.picture) fxSceneChanged(null); });
+
+    // ── sprites: painted once, the first time an effect needs them ──
+    const fxCache = {};
     function fxCanvas(w, h) {
         const c = document.createElement('canvas');
         c.width = w; c.height = h;
         return c;
     }
-    // A blurred copy (depth of field, soft fog). `fxPad` = how much larger it is than the source.
-    function fxBlurred(name, radius) {
-        const key = `${name}|${radius}`;
-        if (fxCache[key] !== undefined) return fxCache[key];
-        const img = fxImages[name];
-        if (!img) return (fxCache[key] = null);
-        const pad = Math.ceil(radius * 2.5);
-        const c = fxCanvas(img.width + pad * 2, img.height + pad * 2);
-        const g = c.getContext('2d');
-        if (typeof g.filter === 'string') g.filter = `blur(${radius}px)`;
-        g.drawImage(img, pad, pad);
-        c.fxPad = c.width / img.width;
-        return (fxCache[key] = c);
+    function fxSprite(key, w, h, paint) {
+        if (!fxCache[key]) paint((fxCache[key] = fxCanvas(w, h)).getContext('2d'), w, h);
+        return fxCache[key];
     }
-    // Small procedural sprites: a four-point sparkle, a rain streak and aurora curtain strips.
-    function fxSparkle() {
-        if (fxCache.sparkle) return fxCache.sparkle;
-        const c = fxCanvas(64, 64), g = c.getContext('2d');
+    // The same sprite out of focus: shrunk to a few pixels and stretched back, which blurs it in
+    // every browser. `fxPad` = how much larger it is than the source.
+    function fxSoft(key, img, k = 6) {
+        const pad = 0.25;
+        const c = fxSprite(`${key}|soft${k}`, Math.round(img.width * (1 + pad * 2)), Math.round(img.height * (1 + pad * 2)), (g, w, h) => {
+            let small = fxCanvas(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
+            let sg = small.getContext('2d');
+            sg.imageSmoothingQuality = 'high';
+            sg.drawImage(img, small.width * pad / (1 + pad * 2), small.height * pad / (1 + pad * 2), small.width / (1 + pad * 2), small.height / (1 + pad * 2));
+            for (let f = 4; f <= k; f *= 2) {
+                const next = fxCanvas(Math.max(2, Math.round(w / f)), Math.max(2, Math.round(h / f)));
+                next.getContext('2d').drawImage(small, 0, 0, next.width, next.height);
+                small = next;
+            }
+            g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+            g.drawImage(small, 0, 0, w, h);
+        });
+        c.fxPad = 1 + pad * 2;
+        return c;
+    }
+    // A light: a small hot core and a wide halo that falls off the way light does.
+    const fxGlow = (core, halo) => fxSprite(`glow|${core}|${halo}`, 128, 128, (g) => {
+        const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        for (const [t, c, a] of [[0, core, 1], [0.055, core, 1], [0.1, halo, 0.8], [0.18, halo, 0.4], [0.3, halo, 0.18], [0.48, halo, 0.07], [0.72, halo, 0.018], [1, halo, 0]]) r.addColorStop(t, `rgba(${c},${a})`);
+        g.fillStyle = r;
+        g.fillRect(0, 0, 128, 128);
+    });
+    // A disc out of focus, a little brighter towards its rim, as a camera lens draws it.
+    const fxBokeh = (color) => fxSprite(`bokeh|${color}`, 96, 96, (g) => {
+        const r = g.createRadialGradient(48, 48, 0, 48, 48, 47);
+        for (const [t, a] of [[0, 0.5], [0.6, 0.56], [0.82, 0.78], [0.9, 0.6], [1, 0]]) r.addColorStop(t, `rgba(${color},${a})`);
+        g.fillStyle = r;
+        g.fillRect(0, 0, 96, 96);
+    });
+    // A four-point glint.
+    const fxSparkle = () => fxSprite('sparkle', 64, 64, (g) => {
         const glow = g.createRadialGradient(32, 32, 0, 32, 32, 14);
         glow.addColorStop(0, 'rgba(255,255,255,0.95)');
         glow.addColorStop(0.35, 'rgba(235,245,255,0.35)');
@@ -12410,42 +12903,440 @@ personaEditorAvatarImg.onerror = () => {
         g.fillStyle = glow;
         g.fillRect(0, 0, 64, 64);
         g.fillStyle = 'rgba(255,255,255,0.95)';
-        for (const [w, h] of [[2.2, 31], [31, 2.2]]) {
+        for (const [w, h] of [[1.4, 31], [31, 1.4]]) {
             g.beginPath();
             g.moveTo(32, 32 - h); g.lineTo(32 + w, 32); g.lineTo(32, 32 + h); g.lineTo(32 - w, 32);
             g.closePath(); g.fill();
         }
-        return (fxCache.sparkle = c);
+    });
+    // Snow: a soft white flake with a hint of blue shadow around it, so it shows on white, too.
+    const fxFlakeDot = () => fxSprite('flake', 64, 64, (g) => {
+        const rim = g.createRadialGradient(32, 33, 8, 32, 33, 31);
+        rim.addColorStop(0, 'rgba(96,124,170,0.34)'); rim.addColorStop(0.55, 'rgba(110,138,184,0.2)'); rim.addColorStop(1, 'rgba(120,150,195,0)');
+        g.fillStyle = rim;
+        g.fillRect(0, 0, 64, 64);
+        const r = g.createRadialGradient(31, 30, 0, 32, 32, 24);
+        r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(254,255,255,0.96)'); r.addColorStop(0.62, 'rgba(242,248,255,0.55)'); r.addColorStop(1, 'rgba(226,238,255,0)');
+        g.fillStyle = r;
+        g.fillRect(0, 0, 64, 64);
+    });
+    // A snow crystal: six feathered arms, thin as ice.
+    const fxCrystal = () => fxSprite('crystal', 96, 96, (g) => {
+        g.translate(48, 48);
+        g.lineCap = 'round';
+        const arms = () => {
+            for (let i = 0; i < 6; i++) {
+                g.save();
+                g.rotate(i * Math.PI / 3);
+                g.beginPath();
+                g.moveTo(0, 0); g.lineTo(0, -41);
+                for (const [y, l] of [[-14, 8], [-23, 12], [-32, 8]]) { g.moveTo(-l * 0.86, y - l * 0.62); g.lineTo(0, y); g.lineTo(l * 0.86, y - l * 0.62); }
+                g.stroke();
+                g.restore();
+            }
+        };
+        g.strokeStyle = 'rgba(96,130,185,0.3)'; g.lineWidth = 6.5; arms();
+        g.strokeStyle = 'rgba(255,255,255,0.96)'; g.lineWidth = 2.7; arms();
+        g.fillStyle = 'rgba(255,255,255,0.9)';
+        g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(Math.cos(i * Math.PI / 3) * 6, Math.sin(i * Math.PI / 3) * 6); g.fill();
+    });
+    // Rain far away: a tile of fine lines that repeats in both directions. The lines are drawn up
+    // once; how many of them fall follows the Volume slider, like the drops in front.
+    const FX_RAIN_TILE = 1024;
+    const fxFarRain = { lines: null, count: -1, pattern: null };
+    function fxRainPattern(g, count) {
+        const far = fxFarRain, size = FX_RAIN_TILE;
+        if (far.count === count) return far.pattern;
+        far.count = count;
+        if (!far.lines) far.lines = Array.from({ length: 600 }, () => ({ x: Math.random() * size, y: Math.random() * size, len: 46 + Math.random() * 84, w: 1 + Math.random() * 0.5, a: 0.14 + Math.random() * 0.34 }));
+        const line = fxSprite('farline', 2, 128, (c) => {
+            const shade = c.createLinearGradient(0, 0, 0, 128);
+            shade.addColorStop(0, 'rgba(214,230,250,0)'); shade.addColorStop(0.75, 'rgba(222,236,252,1)'); shade.addColorStop(1, 'rgba(236,245,255,0.6)');
+            c.fillStyle = shade;
+            c.fillRect(0, 0, 2, 128);
+        });
+        const tile = fxCanvas(size, size), c = tile.getContext('2d');
+        for (const l of far.lines.slice(0, count)) {
+            c.globalAlpha = l.a;
+            c.drawImage(line, l.x, l.y, l.w, l.len);
+            c.drawImage(line, l.x, l.y - size, l.w, l.len);
+        }
+        return (far.pattern = g.createPattern(tile, 'repeat'));
     }
-    function fxStreak() {
-        if (fxCache.streak) return fxCache.streak;
-        const c = fxCanvas(8, 128), g = c.getContext('2d');
-        const grad = g.createLinearGradient(0, 0, 0, 128);
-        grad.addColorStop(0, 'rgba(200,225,255,0)');
-        grad.addColorStop(0.7, 'rgba(215,235,255,0.55)');
-        grad.addColorStop(1, 'rgba(240,248,255,0.95)');
-        g.fillStyle = grad;
+    const fxStreak = () => fxSprite('streak', 8, 128, (g) => {
+        const line = g.createLinearGradient(0, 0, 0, 128);
+        line.addColorStop(0, 'rgba(205,226,250,0)'); line.addColorStop(0.7, 'rgba(222,237,253,0.6)'); line.addColorStop(0.96, 'rgba(246,251,255,0.95)'); line.addColorStop(1, 'rgba(246,251,255,0)');
+        g.fillStyle = line;
         g.beginPath();
-        g.moveTo(3.2, 0); g.lineTo(4.8, 0); g.lineTo(6, 124); g.quadraticCurveTo(4, 128, 2, 124);
+        g.moveTo(3.4, 0); g.lineTo(4.6, 0); g.lineTo(5.6, 122); g.quadraticCurveTo(4, 128, 2.4, 122);
         g.closePath(); g.fill();
-        return (fxCache.streak = c);
+    });
+
+    // Petals and leaves have a lit face and a shadow face, the same shape in a cooler, darker
+    // tone, so they can be shaded while they tumble.
+    function fxFaces(key, size, paint, shadow) {
+        const faces = (name, k) => {
+            const lit = fxSprite(name, size * k, size * k, (g) => { g.scale(k, k); paint(g); });
+            const shade = fxSprite(`${name}|shade`, size * k, size * k, (g) => {
+                g.drawImage(lit, 0, 0);
+                g.globalCompositeOperation = 'source-atop';
+                g.fillStyle = shadow;
+                g.fillRect(0, 0, size * k, size * k);
+            });
+            return { size, lit, shade };
+        };
+        // drawn twice as large for the ones close by, which would look soft otherwise
+        return { ...faces(key, 1), get large() { return faces(`${key}|large`, 2); } };
     }
-    function fxAuroraStrip(key, stops) {
-        if (fxCache[key]) return fxCache[key];
-        const c = fxCanvas(16, 256), g = c.getContext('2d');
-        const grad = g.createLinearGradient(0, 0, 0, 256);
-        for (const [t, col] of stops) grad.addColorStop(t, col);
-        g.fillStyle = grad;
-        g.fillRect(0, 0, 16, 256);
-        // feathered sides, so neighbouring strips melt into one curtain
-        const side = g.createLinearGradient(0, 0, 16, 0);
-        side.addColorStop(0, 'rgba(0,0,0,0)');
-        side.addColorStop(0.5, 'rgba(0,0,0,1)');
-        side.addColorStop(1, 'rgba(0,0,0,0)');
-        g.globalCompositeOperation = 'destination-in';
-        g.fillStyle = side;
-        g.fillRect(0, 0, 16, 256);
-        return (fxCache[key] = c);
+    // Cherry petal: white at the tip, pink where it grew, with fine veins and a small notch.
+    const fxPetal = (key, tip, mid, base) => fxFaces(key, 112, (g) => {
+        g.beginPath();
+        g.moveTo(56, 108);
+        g.bezierCurveTo(30, 92, 8, 62, 15, 34);
+        g.bezierCurveTo(20, 14, 38, 3, 49, 7);
+        g.quadraticCurveTo(53, 10, 57, 17);
+        g.quadraticCurveTo(60, 9, 66, 6);
+        g.bezierCurveTo(80, 4, 95, 17, 98, 37);
+        g.bezierCurveTo(102, 64, 80, 93, 56, 108);
+        g.closePath();
+        const fill = g.createRadialGradient(56, 110, 4, 56, 74, 78);
+        fill.addColorStop(0, base); fill.addColorStop(0.38, mid); fill.addColorStop(1, tip);
+        g.fillStyle = fill;
+        g.fill();
+        g.save();
+        g.clip();
+        const fold = g.createLinearGradient(12, 40, 100, 60);
+        fold.addColorStop(0, 'rgba(255,255,255,0.42)'); fold.addColorStop(0.46, 'rgba(255,255,255,0)'); fold.addColorStop(0.54, 'rgba(214,92,140,0.1)'); fold.addColorStop(1, 'rgba(214,92,140,0.2)');
+        g.fillStyle = fold;
+        g.fillRect(0, 0, 112, 112);
+        g.strokeStyle = 'rgba(222,96,142,0.26)';
+        g.lineWidth = 1.3;
+        for (const x of [-34, -20, -7, 7, 20, 34]) { g.beginPath(); g.moveTo(56, 104); g.quadraticCurveTo(56 + x * 0.9, 66, 56 + x * 1.05, 26 + Math.abs(x) * 0.5); g.stroke(); }
+        g.restore();
+    }, 'rgba(142,84,160,0.42)');
+    const fxPetals = () => fxCache.petals || (fxCache.petals = [
+        fxPetal('petalA', '#fff1f5', '#fbc9da', '#ee86ad'), fxPetal('petalB', '#fffafb', '#fde0e9', '#f4a6c2'), fxPetal('petalC', '#fde0ea', '#f7acc6', '#e5719c'),
+    ]);
+
+    // Autumn leaves. `outline` draws the shape on a 128 canvas with the stalk at the bottom.
+    function fxLeaf(key, outline, veins, [edge, mid, heart, vein], stalk = 14) {
+        return fxFaces(key, 128, (g) => {
+            g.lineCap = 'round'; g.lineJoin = 'round';
+            g.strokeStyle = vein; g.lineWidth = 2.6;
+            g.beginPath(); g.moveTo(64, 126 - stalk); g.quadraticCurveTo(66, 120, 62, 127); g.stroke();
+            g.beginPath(); outline(g); g.closePath();
+            const fill = g.createRadialGradient(64, 100, 6, 64, 62, 66);
+            fill.addColorStop(0, heart); fill.addColorStop(0.5, mid); fill.addColorStop(1, edge);
+            g.fillStyle = fill;
+            g.fill();
+            g.save();
+            g.clip();
+            const side = g.createLinearGradient(20, 30, 108, 90);
+            side.addColorStop(0, 'rgba(255,240,200,0.26)'); side.addColorStop(0.49, 'rgba(255,240,200,0.05)'); side.addColorStop(0.51, 'rgba(70,24,10,0.12)'); side.addColorStop(1, 'rgba(70,24,10,0.24)');
+            g.fillStyle = side;
+            g.fillRect(0, 0, 128, 128);
+            g.strokeStyle = vein;
+            veins(g);
+            g.restore();
+        }, 'rgba(66,26,48,0.44)');
+    }
+    // A shape given as its right half, mirrored to the left.
+    const fxMirrored = (points) => (g) => {
+        g.moveTo(64, points[0][1]);
+        for (const [x, y, cx, cy] of points.slice(1)) g.quadraticCurveTo(64 + cx, cy, 64 + x, y);
+        for (let i = points.length - 1; i > 0; i--) {
+            const [, , cx, cy] = points[i], [x, y] = points[i - 1];
+            g.quadraticCurveTo(64 - cx, cy, 64 - x, y);
+        }
+    };
+    const fxMapleShape = fxMirrored([[0, 4], [9, 25, 4, 14], [19, 21, 14, 24], [19, 41, 17, 31], [40, 24, 31, 34], [43, 35, 41, 29], [58, 38, 51, 36], [50, 52, 53, 45], [58, 64, 54, 59], [36, 72, 46, 69], [35, 84, 36, 78], [16, 86, 25, 84], [0, 108, 6, 95]]);
+    const fxMapleVeins = (g) => {
+        for (const [x, y, w] of [[0, 12, 2.4], [38, 34, 1.9], [-38, 34, 1.9], [44, 60, 1.5], [-44, 60, 1.5], [26, 82, 1.2], [-26, 82, 1.2]]) { g.lineWidth = w; g.beginPath(); g.moveTo(64, 104); g.quadraticCurveTo(64 + x * 0.35, 70 + y * 0.16, 64 + x, y); g.stroke(); }
+    };
+    // Beech: an oval with small teeth along the edge.
+    const fxBeechShape = (g) => {
+        const side = (dir) => { for (let i = 1; i <= 9; i++) { const f = dir > 0 ? i / 9 : 1 - i / 9, w = Math.sin(Math.PI * Math.pow(f, 0.82)) * 31, y = 6 + f * 104; g.lineTo(64 + dir * (w + (f > 0.05 && f < 0.95 ? 2.4 : 0)), y - 2); g.lineTo(64 + dir * w, y); } };
+        g.moveTo(64, 4); side(1); side(-1);
+    };
+    const fxBeechVeins = (g) => {
+        g.lineWidth = 2.3; g.beginPath(); g.moveTo(64, 112); g.lineTo(64, 8); g.stroke();
+        g.lineWidth = 1.2;
+        for (let i = 0; i < 6; i++) { const y = 94 - i * 14; for (const d of [-1, 1]) { g.beginPath(); g.moveTo(64, y); g.quadraticCurveTo(64 + d * 14, y - 7, 64 + d * 31, y - 21); g.stroke(); } }
+    };
+    // Ginkgo: a yellow fan with a slit in the middle.
+    const fxGinkgoShape = fxMirrored([[0, 40], [5, 21, 3, 30], [26, 20, 15, 13], [44, 32, 36, 21], [58, 60, 54, 44], [35, 71, 47, 62], [6, 104, 14, 84], [0, 112, 4, 109]]);
+    const fxGinkgoVeins = (g) => { g.lineWidth = 0.9; for (let i = -9; i <= 9; i++) { g.beginPath(); g.moveTo(64, 108); g.quadraticCurveTo(64 + i * 1.6, 74, 64 + i * 6.3, 22 + i * i * 0.45); g.stroke(); } };
+    const fxLeaves = () => fxCache.leaves || (fxCache.leaves = [
+        fxLeaf('mapleRed', fxMapleShape, fxMapleVeins, ['#a81f24', '#cf3a26', '#ea7a35', 'rgba(255,196,128,0.6)']),
+        fxLeaf('mapleOrange', fxMapleShape, fxMapleVeins, ['#c9481c', '#e67a26', '#f6b04c', 'rgba(255,226,160,0.6)']),
+        fxLeaf('mapleGold', fxMapleShape, fxMapleVeins, ['#d97f1c', '#eeb03a', '#f8da78', 'rgba(255,246,206,0.6)']),
+        fxLeaf('ginkgo', fxGinkgoShape, fxGinkgoVeins, ['#e2a51e', '#f3c93f', '#fae38a', 'rgba(188,122,16,0.36)']),
+        fxLeaf('beechAmber', fxBeechShape, fxBeechVeins, ['#b5531c', '#d9842f', '#efb95d', 'rgba(255,224,160,0.5)']),
+        fxLeaf('beechBrown', fxBeechShape, fxBeechVeins, ['#6f4022', '#98622f', '#bd8848', 'rgba(240,206,150,0.42)']),
+        fxLeaf('beechOlive', fxBeechShape, fxBeechVeins, ['#7b7a2c', '#a5a23f', '#ccc266', 'rgba(248,242,186,0.45)']),
+    ]);
+
+    // ── air: the soft, screen-filling part of an effect ──
+    // Fog, steam, smoke, aurora, firelight and the dusk they need are painted by a small shader
+    // on a canvas of its own, well below screen size, and stretched over the chat: cheap, and
+    // free of the blobs that a handful of cloud pictures leave behind. Petals
+    // and leaves have none: added light would not fit every picture (a night scene, say). Every
+    // other effect has its own `air`: q = place on the screen in steps of 800 px (y down), v = the
+    // same from 0 to 1.
+    //   T seconds   K strength   B how bright the picture is   V volume (1 = normal)   S seed
+    const FX_AIR_COMMON = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v; uniform vec2 R; uniform float T, K, B, V, S;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+const mat2 M = mat2(1.6, 1.2, -1.2, 1.6);
+float fbm3(vec2 p) { return (.5 * noise(p) + .25 * noise(M * p) + .125 * noise(M * M * p)) / .875; }
+float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = M * p; a *= .5; } return s / .97; }
+vec4 over(vec4 top, vec4 under) { return top + under * (1. - top.a); }
+vec4 veil(vec3 c, float a) { a = clamp(a, 0., 1.); return vec4(c * a, a); }
+vec4 light(vec3 c) { c = clamp(c, 0., 1.); return vec4(c, max(c.r, max(c.g, c.b))); }
+`;
+    const FX_AIR_MAIN = `
+void main() {
+    vec4 c = air(v * R, v);
+    c += (hash(gl_FragCoord.xy + fract(T)) - .5) / 255. * step(.004, c.a);   // no bands in the soft gradients
+    gl_FragColor = clamp(c, 0., 1.);
+}`;
+    const FX_AIR = {
+        fog: `vec4 air(vec2 q, vec2 v) {
+            vec2 p = q * vec2(1.05, 2.3) + S;
+            vec2 w = vec2(fbm3(p * .8 + vec2(T * .016, 0.)), fbm3(p * .8 + vec2(5.2, -T * .013)));
+            float back = fbm(p * 1.25 + w * 1.1 + vec2(-T * .026, 0.));
+            vec2 a = p * .66 + w * 1.7 + vec2(-T * .058, 9.);
+            float front = fbm(a), toLight = fbm(a + vec2(-.10, -.19));
+            float low = smoothstep(-.30, .85, v.y);
+            float lit = clamp(.52 + (front - toLight) * 3.4, 0., 1.);
+            vec3 shade = mix(vec3(.30, .36, .47), vec3(.52, .58, .68), B), bright = mix(vec3(.66, .73, .84), vec3(.95, .965, .985), B);
+            float far = smoothstep(.36, .70, back), near = smoothstep(.37, .64, front);
+            vec4 c = veil(mix(shade, bright, .42), low * (.17 + .44 * far) * K * V);
+            return over(veil(mix(shade, bright, lit), low * near * .80 * K * V), c);
+        }`,
+        steam: `vec4 air(vec2 q, vec2 v) {
+            float up = (1. - v.y) * R.y;
+            float source = noise(vec2(q.x * 2.1 + T * .02, S));
+            vec2 p = q * vec2(1.7, 1.15) + S; p.y += T * .13;
+            vec2 w = vec2(fbm3(p * 1.2 + vec2(0., T * .06)), fbm3(p * 1.2 + vec2(5.2, T * .03))) - .5;
+            p += w * vec2(1.5, .8) * (.35 + up * 1.1);
+            float n = fbm(p * 1.3), toLight = fbm(p * 1.3 + vec2(-.08, -.13));
+            float d = smoothstep(.26, .68, n + .30 * source + .10 * (V - 1.) - up * .42);
+            float lit = clamp(.55 + (n - toLight) * 3.2, 0., 1.);
+            vec3 shade = mix(vec3(.46, .49, .60), vec3(.55, .58, .71), B), bright = mix(vec3(.86, .88, .94), vec3(1., .992, .975), B);
+            float wisp = smoothstep(.46, .80, fbm(p * vec2(2.4, .7) + 3.)) * exp(-up * 1.6) * .30;
+            vec4 c = veil(mix(shade, bright, .75), wisp * K * V);
+            return over(veil(mix(shade, bright, lit), d * .86 * exp(-up * .85) * K * min(V, 1.25)), c);
+        }`,
+        darkness: `vec4 air(vec2 q, vec2 v) {
+            vec2 c = v - .5, dir = c / max(length(c), .001);
+            float edge = length(c * vec2(1.02, 1.12)) * 1.5, breathe = .5 + .5 * sin(T * .33);
+            vec2 p = q * 1.7 + S;
+            vec2 w = vec2(fbm3(p + vec2(T * .03, 0.)), fbm3(p + vec2(3.1, -T * .034))) - .5;
+            float s = fbm(p * 1.15 + w * 2.6 + dir * T * .05);
+            float m = edge * 1.15 + (s - .5) * 1.7 - .70 + .06 * breathe + .18 * (V - 1.);
+            float smoke = smoothstep(0., .52, m), rim = smoothstep(-.10, .10, m) * (1. - smoothstep(.08, .46, m));
+            vec4 base = veil(vec3(.030, .016, .070), mix(.20, .46, B) * K);
+            base = over(veil(mix(vec3(.105, .055, .20), vec3(.012, .004, .034), smoothstep(.05, .6, m)), smoke * .88 * min(K, 1.1)), base);
+            return over(light(vec3(.34, .15, .74) * rim * (.22 + .12 * breathe) * smoothstep(.35, .7, s) * K), base);
+        }`,
+        aurora: `vec4 air(vec2 q, vec2 v) {
+            vec4 night = veil(mix(vec3(.012, .026, .085), vec3(.035, .065, .155), v.y), mix(.26, .80, B) * mix(1., .62, v.y) * min(K, 1.1));
+            vec3 L = vec3(0.);
+            for (int i = 0; i < 3; i++) {
+                float f = float(i), x = q.x + f * 3.7 + S;
+                float yb = .45 - .09 * f + .085 * sin(x * 1.9 + T * .10 + f) + .045 * sin(x * 4.3 - T * .16) + .10 * (noise(vec2(x * 2.1 + T * .05, f * 4.)) - .5);
+                float t = yb - v.y;
+                float rx = x * 6.5 + 1.5 * sin(x * 2.7 + T * .12 + f) + t * .9;
+                float ray = noise(vec2(rx * 2.1, T * .20 + f * 7.)) * (.62 + .38 * noise(vec2(rx * 8.5, T * .5 + f * 3.)));
+                ray = .16 + 1.25 * ray * ray + .3 * ray;
+                float body = smoothstep(-.016, .03, t) * exp(-max(t, 0.) * mix(8.5, 3.4, clamp(ray, 0., 1.)));
+                float part = smoothstep(.22, .70, noise(vec2(x * 1.1 - T * .035, f * 3. + 2.)));
+                vec3 c = mix(vec3(.22, 1., .52), vec3(.10, .78, .82), smoothstep(.03, .20, t));
+                c = mix(c, vec3(.50, .25, .96), smoothstep(.15, .42, t));
+                c += vec3(.95, .22, .52) * .30 * (1. - smoothstep(0., .024, abs(t)));
+                L += c * body * ray * part * (1.15 - .28 * f);
+            }
+            L += vec3(.03, .17, .13) * exp(-abs(v.y - .5) * 5.) * .55;   // its shine in the air
+            return over(light((1. - exp(-L * 1.7 * (.55 + .45 * V))) * min(K, 1.2)), night);
+        }`,
+        rain: `vec4 air(vec2 q, vec2 v) {
+            float amount = min((V - .45) / .55, 1.4);
+            vec4 sky = veil(mix(vec3(.13, .17, .24), vec3(.24, .29, .37), v.y), mix(.20, .56, B) * mix(1.08, .82, v.y) * mix(.6, 1., min(amount, 1.)) * min(K, 1.15));
+            float sheet = fbm3(vec2(q.x * 2.6 - q.y * .55 + T * .22, q.y * .9 - T * 1.5) + S);
+            float spray = smoothstep(.62, 1.02, v.y) * (.30 + .9 * fbm3(q * vec2(2.4, 3.2) + vec2(-T * .16, S)));
+            return over(veil(mix(vec3(.55, .62, .72), vec3(.80, .86, .93), B), (smoothstep(.48, .86, sheet) * .10 + spray * .30) * K * amount), sky);
+        }`,
+        snow: `vec4 air(vec2 q, vec2 v) {
+            vec4 sky = veil(mix(vec3(.17, .22, .33), vec3(.33, .40, .54), v.y), mix(.10, .52, B) * mix(1.05, .78, v.y) * min(K, 1.15));
+            vec2 p = q * vec2(1.3, 2.6) + S;
+            float drift = fbm(p + vec2(-T * .11, 0.) + fbm3(p * .8 + T * .02) * 1.2);
+            float low = smoothstep(.50, 1.05, v.y);
+            return over(veil(mix(vec3(.66, .74, .88), vec3(.95, .97, 1.), B), (low * (.10 + .60 * smoothstep(.35, .8, drift)) + .10 * smoothstep(.5, .85, drift)) * K * min(V, 1.4)), sky);
+        }`,
+        sparks: `vec4 air(vec2 q, vec2 v) {
+            float up = (1. - v.y) * R.y;
+            vec4 dusk = veil(mix(vec3(.055, .022, .035), vec3(.10, .035, .018), v.y), mix(.22, .66, B) * mix(1.05, .85, v.y) * min(K, 1.1));
+            float flick = .80 + .13 * noise(vec2(T * 2.6, S)) + .10 * noise(vec2(T * 7., S + 4.));
+            vec2 p = q * vec2(2.3, 1.7) + S; p.y += T * .55;
+            float heat = fbm(p + (fbm3(p * .7 + T * .1) - .5) * 1.4);
+            float f = exp(-up * 3.4) * (.45 + 1.05 * heat) * flick * (.6 + .4 * V);
+            vec3 L = vec3(1., .33, .06) * f * .70 + vec3(1., .70, .28) * pow(f, 3.) * .42;
+            float smoke = smoothstep(.46, .82, fbm(q * vec2(1.4, 1.9) + vec2(S, T * .16))) * smoothstep(.0, .5, up) * .20;
+            return over(light(L * K), over(veil(vec3(.10, .07, .075), smoke * K), dusk));
+        }`,
+        fireflies: `vec4 air(vec2 q, vec2 v) {
+            float edge = smoothstep(.25, .95, length((v - vec2(.5, .42)) * vec2(1., 1.1)) * 1.4);
+            vec4 dusk = veil(mix(vec3(.022, .045, .105), vec3(.012, .050, .052), v.y), mix(.24, .72, B) * mix(.84, 1.12, edge) * min(K, 1.1));
+            vec2 p = q * vec2(1.2, 2.5) + S;
+            float mist = smoothstep(.38, .82, fbm(p + vec2(-T * .03, 0.) + fbm3(p + T * .015) * 1.1)) * smoothstep(.40, 1., v.y);
+            float moon = exp(-length((q - vec2(R.x * .84, -.04)) * vec2(1., 1.2)) * 2.6);
+            return over(light((vec3(.13, .30, .27) * mist * .62 + vec3(.34, .44, .60) * moon * .42) * K), dusk);
+        }`,
+    };
+    // Without WebGL: the colour of the dusk alone, from the top to the bottom of the screen.
+    const FX_AIR_PLAIN = {
+        fog: ['190,202,220', 0.12, 0.5], steam: ['240,242,250', 0, 0.45], darkness: ['8,3,20', 0.6, 0.6], aurora: ['6,12,32', 0.7, 0.4], rain: ['50,62,84', 0.42, 0.28],
+        snow: ['70,88,122', 0.32, 0.2], sparks: ['60,18,8', 0.3, 0.5], fireflies: ['6,16,26', 0.5, 0.5],
+    };
+    const fxAir = { canvas: null, gl: null, programs: {}, off: false, seed: 0 };
+    function fxAirSetup() {
+        const canvas = fxCanvas(2, 2);
+        const gl = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+        if (!gl) return false;
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fxAir.gl = null; fxAir.programs = {}; });
+        Object.assign(fxAir, { canvas, gl, programs: {} });
+        return true;
+    }
+    function fxAirProgram(name) {
+        const gl = fxAir.gl;
+        if (fxAir.programs[name]) return fxAir.programs[name];
+        const program = gl.createProgram();
+        for (const [type, source] of [
+            [gl.VERTEX_SHADER, 'attribute vec2 a; varying vec2 v; void main() { v = vec2(a.x, -a.y) * .5 + .5; gl_Position = vec4(a, 0., 1.); }'],
+            [gl.FRAGMENT_SHADER, FX_AIR_COMMON + FX_AIR[name] + FX_AIR_MAIN],
+        ]) {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`Effect "${name}": ${gl.getShaderInfoLog(shader)}`);
+            gl.attachShader(program, shader);
+        }
+        gl.bindAttribLocation(program, 0, 'a');
+        gl.linkProgram(program);
+        const at = {};
+        for (const u of ['R', 'T', 'K', 'B', 'V', 'S']) at[u] = gl.getUniformLocation(program, u);
+        return (fxAir.programs[name] = { program, at });
+    }
+    // Without WebGL: aurora bands and drifting clouds painted small and stretched,
+    // so a computer without a graphics card still sees the effect move.
+    const FX_PLAIN_CLOUDS = { fog: ['214,222,236', 0.5, 13], steam: ['246,247,252', 0.42, 10], darkness: ['34,12,66', 0.6, 9] };
+    const fxPlain = { canvas: null, strip: null, clouds: {} };
+    function fxPlainDrift(g, name, t, rise) {
+        const cloud = FX_PLAIN_CLOUDS[name];
+        if (!cloud && name !== 'aurora') return;
+        const w = 160, h = 90, small = fxPlain.canvas || (fxPlain.canvas = fxCanvas(w, h)), c = small.getContext('2d');
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalCompositeOperation = 'source-over';
+        c.clearRect(0, 0, w, h);
+        if (cloud) {
+            const [color, strength, count] = cloud;
+            let puff = fxPlain.clouds[name];
+            if (!puff) {
+                puff = fxPlain.clouds[name] = fxCanvas(64, 64);
+                const p = puff.getContext('2d'), soft = p.createRadialGradient(32, 32, 0, 32, 32, 32);
+                for (let i = 0; i <= 6; i++) soft.addColorStop(i / 6, `rgba(${color},${strength * Math.cos(i / 6 * Math.PI / 2) ** 2})`);
+                p.fillStyle = soft;
+                p.fillRect(0, 0, 64, 64);
+            }
+            for (let i = 0; i < count; i++) {
+                // golden-ratio steps spread the clouds evenly without a pattern
+                const r = (i * 0.618 + 0.13) % 1, size = 50 + 46 * ((i * 0.382) % 1), wide = size * 1.9;
+                let x, y;
+                if (name === 'steam') {
+                    const up = (t * (0.035 + 0.02 * r) + i * 0.618) % 1;
+                    x = r * w + Math.sin(t * 0.3 + i * 2) * 8; y = h * (1.25 - up * 1.3); c.globalAlpha = Math.sin(up * Math.PI);
+                } else {
+                    x = ((r + t * (0.008 + 0.007 * ((i * 0.27) % 1))) % 1) * (w + wide) - wide / 2; y = h * (0.3 + 0.75 * ((i * 0.754) % 1)) + Math.sin(t * 0.2 + i) * 4; c.globalAlpha = 0.65 + 0.35 * Math.sin(t * 0.25 + i * 1.7);
+                }
+                c.drawImage(puff, x - wide / 2, y - size / 2, wide, size);
+            }
+        } else {
+            if (!fxPlain.strip) {
+                fxPlain.strip = fxCanvas(1, 64);
+                const s = fxPlain.strip.getContext('2d'), ray = s.createLinearGradient(0, 0, 0, 64);
+                [[0, '120,80,220', 0], [0.35, '96,120,230', 0.35], [0.72, '60,230,170', 0.8], [0.9, '130,255,190', 0.95], [1, '120,255,180', 0]].forEach(([at, rgb, a]) => ray.addColorStop(at, `rgba(${rgb},${a})`));
+                s.fillStyle = ray;
+                s.fillRect(0, 0, 1, 64);
+            }
+            c.globalCompositeOperation = 'lighter';
+            for (let band = 0; band < 2; band++) {
+                for (let x = 0; x < w; x += 2) {
+                    const u = x / w * (2.2 + band * 1.3) + band * 4;
+                    const foot = h * (0.5 - band * 0.12) + Math.sin(u * 1.7 + t * 0.11) * 13 + Math.sin(u * 4.1 - t * 0.17) * 5;
+                    const glow = 0.5 + 0.3 * Math.sin(u * 2.3 - t * 0.21 + band) + 0.2 * Math.sin(u * 13 + t * 0.6);
+                    if (glow <= 0.04) continue;
+                    c.globalAlpha = glow * (band ? 0.4 : 0.62);
+                    const long = h * (0.55 + 0.12 * Math.sin(u * 7 + t * 0.3));
+                    c.drawImage(fxPlain.strip, x, foot - long, 2, long);
+                }
+            }
+        }
+        g.imageSmoothingEnabled = true;
+        g.imageSmoothingQuality = 'high';
+        g.globalAlpha = rise;
+        g.drawImage(small, 0, 0, particleCanvas.width, particleCanvas.height);
+        g.globalAlpha = 1;
+    }
+    function fxDrawAir(g, name, t) {
+        const rise = fxSmooth(0, 1.4, fx.shown);   // it draws in, instead of falling over the picture
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        try {
+            if (fxAir.off || (!fxAir.gl && !fxAirSetup())) throw null;
+            const { gl, canvas } = fxAir, { program, at } = fxAirProgram(name);
+            const fine = name === 'aurora' ? 1.5 : 1;
+            const share = Math.min(0.75, (fxSoftwareRendering ? 0.14 : FX_TIERS[fxTier].lite ? 0.26 : 0.4) * fine);
+            const w = Math.max(2, Math.min(1100, Math.round(W * share))), h = Math.max(2, Math.round(w * H / W));
+            if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+            gl.viewport(0, 0, w, h);
+            gl.useProgram(program);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.uniform2f(at.R, W / 800, H / 800);
+            gl.uniform1f(at.T, t);
+            gl.uniform1f(at.K, rise * fxFade());
+            gl.uniform1f(at.B, fxScene.b);
+            gl.uniform1f(at.V, 0.45 + 0.55 * fxVolume);
+            gl.uniform1f(at.S, fxAir.seed);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            g.globalAlpha = 1;
+            g.imageSmoothingEnabled = true;
+            g.drawImage(canvas, 0, 0, particleCanvas.width, particleCanvas.height);
+        } catch (err) {
+            if (err) console.warn('Effect drawn without its shader:', err);
+            fxAir.off = true;
+            const [color, top, bottom] = FX_AIR_PLAIN[name], k = rise * (0.4 + 0.6 * fxScene.b);
+            const plain = g.createLinearGradient(0, 0, 0, particleCanvas.height);
+            plain.addColorStop(0, `rgba(${color},${top * k})`);
+            plain.addColorStop(1, `rgba(${color},${bottom * k})`);
+            g.globalAlpha = 1;
+            g.fillStyle = plain;
+            g.fillRect(0, 0, particleCanvas.width, particleCanvas.height);
+            fxPlainDrift(g, name, t, rise);
+        }
     }
 
     let W = window.innerWidth, H = window.innerHeight, fxDpr = 1;
@@ -12595,23 +13486,21 @@ personaEditorAvatarImg.onerror = () => {
         currentParticleEffect = 'none';
     }
 
-    let fxStartToken = 0;
     function startParticles(effect, levels) {
+        // Every redraw of the chat ends up here; an effect that is already running just goes on.
+        if (fx && effect === currentParticleEffect) { if (levels) fxApplyLevels(levels); return; }
         stopParticles();
         if (effect === 'none' || !particleCtx || !particleCanvas || !FX_EFFECTS[effect]) return;
         if (levels) fxApplyLevels(levels);
         currentParticleEffect = effect;
-        const token = ++fxStartToken;
-        fxLoadSprites().then(() => {
-            if (token !== fxStartToken || currentParticleEffect !== effect) return;
-            fx = FX_EFFECTS[effect]();
-            fx.t = 0;
-            fx.last = 0;
-            // light effects (glows, aurora) add onto the chat background instead of covering it
-            fxApplyTier();
-            fxWatchRestart();
-            particleAnimId = requestAnimationFrame(fxFrame);
-        });
+        fx = FX_EFFECTS[effect]();
+        fx.t = 0;
+        fx.shown = 0;   // seconds on screen, whatever the Speed slider says
+        fx.last = 0;
+        fxAir.seed = Math.random() * 40;
+        fxApplyTier();
+        fxWatchRestart();
+        particleAnimId = requestAnimationFrame(fxFrame);
     }
 
     function fxFrame(now) {
@@ -12624,6 +13513,9 @@ personaEditorAvatarImg.onerror = () => {
         const dt = (fx.last ? Math.min(0.05, Math.max(0, (now - fx.last) / 1000)) : 1 / 60) * fxSpeed;
         fx.last = now;
         fx.t += dt;
+        fx.shown += dt / fxSpeed;
+        // the next picture of a slideshow fades in; so does what it means for the effect
+        fxScene.b += (fxScene.to - fxScene.b) * (1 - Math.exp(-(fx.shown < 1 ? 9 : 1.3) * dt / fxSpeed));
         const g = particleCtx;
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.globalAlpha = 1;
@@ -12773,13 +13665,12 @@ personaEditorAvatarImg.onerror = () => {
     }
     // Petals and leaves: a depth-sorted flutter field blowing across the screen.
     function fxFlutterField(cfg) {
-        const list = [];
+        const list = [], kinds = cfg.kinds();
         const S = fxSize();
         const spawn = (initial) => {
             const near = Math.random() < cfg.nearShare;
-            const d = near ? fxRand(1.3, 1.6) : fxRand(0.55, 1.15);
-            const v = fxPick(cfg.variants);
-            const p = fxNewFlake({ d, v, size: fxRand(cfg.size[0], cfg.size[1]) * d * S, near, ph: fxRand(0, 6.3), sf: fxRand(0.9, 1.8), sa: fxRand(0.6, 1.2) }, cfg.spin);
+            const d = near ? fxRand(1.35, 1.8) : fxRand(0.5, 1.15);
+            const p = fxNewFlake({ d, kind: kinds[fxPick(cfg.mix)], size: fxRand(cfg.size[0], cfg.size[1]) * d * S, near, ph: fxRand(0, 6.3), sf: fxRand(0.9, 1.8), sa: fxRand(0.6, 1.2) }, cfg.spin);
             if (initial) { p.x = fxRand(-20, W + 20); p.y = fxRand(-40, H); }
             else if (Math.random() < 0.3) { p.x = -40 * d; p.y = fxRand(-40, H * 0.7); }
             else { p.x = fxRand(-W * 0.3, W); p.y = -40 * d; }
@@ -12799,14 +13690,8 @@ personaEditorAvatarImg.onerror = () => {
                 }
                 list.sort((a, b) => a.d - b.d);
                 for (const p of list) {
-                    const img = fxImages[p.v + '_lit'], shade = fxImages[p.v + '_shade'];
-                    if (p.near) {
-                        // out of focus, close to the camera
-                        const b = fxBlurred(p.v + '_lit', 3), bs = fxBlurred(p.v + '_shade', 3);
-                        fxDrawFlake(g, p, b || img, bs || shade, p.size * (b ? b.fxPad : 1), 0.55 * fade, cfg.shade);
-                    } else {
-                        fxDrawFlake(g, p, img, shade, p.size, (0.5 + 0.5 * Math.min(1, p.d)) * fade, cfg.shade);
-                    }
+                    const { lit, shade } = p.size * fxDpr > p.kind.size * 0.7 ? p.kind.large : p.kind;
+                    fxDrawFlake(g, p, lit, shade, p.size, (0.55 + 0.45 * Math.min(1, p.d)) * fade, cfg.shade);
                 }
             },
         };
@@ -12814,386 +13699,187 @@ personaEditorAvatarImg.onerror = () => {
 
     const FX_EFFECTS = {
         sakura: () => fxFlutterField({
-            base: 52, variants: ['petalA', 'petalA', 'petalB', 'petalC'], size: [20, 30], nearShare: 0.06,
-            wind: 26, sway: 34, fall: 68, flutter: 1.2, spin: 1.5, shade: 0.7, seed: 0.4,
+            base: 64, kinds: fxPetals, mix: [0, 0, 1, 2], size: [19, 29], nearShare: 0.07,
+            wind: 28, sway: 34, fall: 64, flutter: 1.2, spin: 1.5, shade: 0.8, seed: 0.4,
         }),
         leaves: () => fxFlutterField({
-            base: 34, variants: ['mapleRed', 'mapleOrange', 'mapleOrange', 'leafGold', 'leafAmber', 'leafOlive', 'leafBrown'],
-            size: [30, 46], nearShare: 0.05, wind: 22, sway: 40, fall: 80, flutter: 1.4, spin: 1.5, shade: 0.45, seed: 1.7,
+            base: 38, kinds: fxLeaves, mix: [0, 0, 1, 1, 2, 3, 3, 4, 5, 6],
+            size: [36, 56], nearShare: 0.07, wind: 24, sway: 40, fall: 78, flutter: 1.4, spin: 1.5, shade: 0.85, seed: 1.7,
         }),
 
         snow: () => {
-            // far/mid soft flakes, tumbling crystals, and a few big out-of-focus ones up close
+            // far and near flakes, a few tumbling crystals and big ones out of focus up close
             const S = fxSize();
             const dots = [], crystals = [], bokeh = [];
             const spawnDot = (initial) => {
-                const d = fxRand(0.35, 1.1);
-                return { d, x: fxRand(-20, W + 20), y: initial ? fxRand(-10, H) : fxRand(-30, -6), r: fxRand(4, 8.5) * d * S, ph: fxRand(0, 6.3), sw: fxRand(0.6, 1.4) };
+                const d = Math.pow(Math.random(), 1.35) * 0.95 + 0.3;
+                return { d, x: fxRand(-20, W + 20), y: initial ? fxRand(-10, H) : fxRand(-30, -6), r: fxRand(4.4, 11) * d * S, ph: fxRand(0, 6.3), sw: fxRand(0.5, 1.3) };
             };
             const spawnCrystal = (initial) => {
-                const d = fxRand(0.6, 1.1);
-                const p = fxNewFlake({ d, size: fxRand(22, 34) * d * S }, 1.2);
+                const d = fxRand(0.6, 1.15);
+                const p = fxNewFlake({ d, size: fxRand(22, 36) * d * S }, 1.2);
                 p.x = fxRand(-20, W + 20); p.y = initial ? fxRand(-20, H) : -30;
                 return p;
             };
-            const spawnBokeh = (initial) => ({ d: fxRand(1.3, 1.7), x: fxRand(0, W), y: initial ? fxRand(0, H) : -60, r: fxRand(18, 34) * S, ph: fxRand(0, 6.3) });
+            const spawnBokeh = (initial) => ({ x: fxRand(-40, W), y: initial ? fxRand(0, H) : -70, r: fxRand(13, 26) * S, ph: fxRand(0, 6.3), a: fxRand(0.3, 0.55) });
             return {
                 frame(g, dt, t) {
-                    fxSync(dots, fxCount(110), spawnDot);
-                    fxSync(crystals, fxCount(16), spawnCrystal);
-                    fxSync(bokeh, Math.round(fxCount(4)), spawnBokeh);
-                    const wind = 16 * fxWind(t, 2.2), fade = fxFade();
-                    const glow = fxImages.glowCool;
+                    fxDrawAir(g, 'snow', t);
+                    fxSync(dots, fxCount(170), spawnDot);
+                    fxSync(crystals, fxCount(12), spawnCrystal);
+                    fxSync(bokeh, Math.round(fxCount(7)), spawnBokeh);
+                    const wind = 20 * fxWind(t, 2.2), fade = fxFade(), flake = fxFlakeDot();
                     dots.sort((a, b) => a.d - b.d);
-                    const drawDots = (from, to) => {
-                        for (const p of dots) {
-                            if (p.d < from || p.d >= to) continue;
-                            fxDraw(g, glow, p.x, p.y, p.r * 2, p.r * 2, 0, (0.45 + 0.55 * Math.min(1, p.d)) * fade);
-                        }
-                    };
                     for (let i = 0; i < dots.length; i++) {
                         const p = dots[i];
-                        p.y += (18 + 42 * p.d) * dt;
-                        p.x += (wind * p.d + Math.sin(t * p.sw + p.ph) * 11 * p.d) * dt;
+                        p.y += (20 + 46 * p.d) * dt;
+                        p.x += (wind * p.d + Math.sin(t * p.sw + p.ph) * 15 * p.d) * dt;
                         if (p.y > H + 10 || p.x > W + 30 || p.x < -30) dots[i] = spawnDot(false);
                     }
-                    drawDots(0, 0.75);
+                    const drawDots = (from, to) => {
+                        for (const p of dots) if (p.d >= from && p.d < to) fxDraw(g, flake, p.x, p.y, p.r * 2, p.r * 2, 0, (0.5 + 0.5 * Math.min(1, p.d)) * fade);
+                    };
+                    drawDots(0, 0.8);
+                    const crystal = fxCrystal(), sparkle = fxSparkle();
                     for (let i = 0; i < crystals.length; i++) {
                         const p = crystals[i];
-                        fxFlakeStep(p, dt, wind * p.d, 48 * p.d, 0.4);
-                        if (p.y > H + 30 || p.x > W + 40 || p.x < -60) crystals[i] = spawnCrystal(false);
-                    }
-                    const sparkle = fxSparkle();
-                    for (const p of crystals) {
-                        fxDrawFlake(g, p, fxImages.snowflake_lit, fxImages.snowflake_shade, p.size, 0.95 * fade, 0.6);
+                        fxFlakeStep(p, dt, wind * p.d, 46 * p.d, 0.4);
+                        if (p.y > H + 30 || p.x > W + 40 || p.x < -60) { crystals[i] = spawnCrystal(false); continue; }
+                        fxDrawFlake(g, p, crystal, null, p.size, 0.9 * fade, 0);
                         // a crystal turned to the light flashes
                         const l = fxFlakeLight(p.R);
-                        if (l > 0.82) fxDraw(g, sparkle, p.x - p.size * 0.15, p.y - p.size * 0.15, p.size * 1.3, p.size * 1.3, 0, (l - 0.82) * 5 * fade);
+                        if (l > 0.86) fxDraw(g, sparkle, p.x, p.y, p.size * 1.1, p.size * 1.1, 0, (l - 0.86) * 6 * fade);
                     }
-                    drawDots(0.75, 9);
-                    const soft = fxBlurred('glowCool', 4);
+                    drawDots(0.8, 9);
+                    const soft = fxSoft('flake', flake, 8);
                     for (let i = 0; i < bokeh.length; i++) {
                         const p = bokeh[i];
-                        p.y += 70 * dt;
-                        p.x += (wind * 1.6 + Math.sin(t * 0.8 + p.ph) * 14) * dt;
+                        p.y += 92 * dt;
+                        p.x += (wind * 1.9 + Math.sin(t * 0.8 + p.ph) * 18) * dt;
                         if (p.y > H + 60 || p.x > W + 60) bokeh[i] = spawnBokeh(false);
-                        const s = p.r * 2 * (soft ? soft.fxPad : 1);
-                        fxDraw(g, soft || glow, p.x, p.y, s, s, 0, 0.22 * fade);
+                        const s = p.r * 2 * soft.fxPad;
+                        fxDraw(g, soft, p.x, p.y, s, s, 0, p.a * fade);
                     }
                 },
             };
         },
 
         rain: () => {
+            // two sheets of fine rain far off, single drops closer by, and the spray they throw
+            // up along the lower edge
             const S = fxSize();
-            const drops = [], splashes = [];
+            const drops = [], spray = [];
             const spawnDrop = (initial) => {
-                const d = fxRand(0.4, 1.3);
-                return {
-                    d, x: fxRand(-W * 0.2, W * 1.05), y: initial ? fxRand(-H * 0.2, H) : fxRand(-160, -20),
-                    len: (18 + 52 * d) * S, speed: (850 + 950 * d) * S,
-                    // near and mid drops land somewhere on the ground (the lower part of the view)
-                    land: d > 0.75 ? H * fxRand(0.62, 1.02) : H + 200,
-                };
+                const d = fxRand(0.55, 1.35);
+                return { d, x: fxRand(-W * 0.3, W * 1.05), y: initial ? fxRand(-H * 0.2, H) : fxRand(-220, -30), len: (52 + 92 * d) * S, speed: (900 + 1000 * d) * S, land: H * fxRand(0.88, 1.01) };
             };
+            const far = [[0.62, 760, 0.42], [1, 1180, 0.62]];
             return {
                 frame(g, dt, t) {
-                    fxSync(drops, fxCount(150), spawnDrop);
-                    const fade = fxFade();
-                    const slant = 0.2 + 0.08 * Math.sin(t * 0.23) + 0.1 * Math.pow(Math.max(0, Math.sin(t * 0.11)), 6);
+                    fxDrawAir(g, 'rain', t);
+                    fxSync(drops, fxCount(96), spawnDrop);
+                    const fade = fxFade(), shown = fxSmooth(0, 1.2, fx.shown);
+                    const slant = 0.16 + 0.06 * Math.sin(t * 0.23) + 0.1 * Math.pow(Math.max(0, Math.sin(t * 0.11)), 6);
                     const dl = Math.hypot(slant, 1), dx = slant / dl, dy = 1 / dl;
-                    // overcast sky and a little spray mist low down
-                    const sky = g.createLinearGradient(0, 0, 0, H * 0.6);
-                    sky.addColorStop(0, `rgba(30,42,64,${0.22 * fade})`);
-                    sky.addColorStop(1, 'rgba(30,42,64,0)');
-                    g.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    g.globalAlpha = 1;
-                    g.fillStyle = sky;
-                    g.fillRect(0, 0, W, H * 0.6);
-                    const mist = g.createLinearGradient(0, H, 0, H * 0.72);
-                    mist.addColorStop(0, `rgba(205,220,240,${0.13 * fade})`);
-                    mist.addColorStop(1, 'rgba(205,220,240,0)');
-                    g.fillStyle = mist;
-                    g.fillRect(0, H * 0.72, W, H * 0.28);
-
+                    const pattern = fxRainPattern(g, Math.min(600, Math.round(300 * fxVolume)));
+                    for (const [size, speed, alpha] of far) {
+                        const k = size * S, tile = FX_RAIN_TILE * k;
+                        g.setTransform(fxDpr * k, 0, slant * fxDpr * k, fxDpr * k, 0, (((t * speed * S) % tile) - tile) * fxDpr);
+                        g.globalAlpha = Math.min(1, alpha * shown * fade);
+                        g.fillStyle = pattern;
+                        g.fillRect(-(slant * (H + tile)) / k, 0, (W + slant * (H + tile)) / k, (H + tile) / k);
+                    }
                     const streak = fxStreak();
                     for (let i = 0; i < drops.length; i++) {
                         const p = drops[i];
                         p.x += dx * p.speed * dt;
                         p.y += dy * p.speed * dt;
                         if (p.y >= p.land) {
-                            if (splashes.length < 90) splashes.push({ x: p.x, y: p.land, d: p.d, age: 0, drops: [0, 1, 2].slice(0, 1 + Math.floor(Math.random() * 3)).map(() => ({ vx: fxRand(-70, 70) * p.d, vy: fxRand(-150, -70) * p.d })) });
+                            for (let n = 0; n < 3 && spray.length < 160; n++) spray.push({ x: p.x, y: p.land, vx: fxRand(-75, 75) * p.d + 20, vy: fxRand(-190, -70) * p.d, r: fxRand(0.7, 1.5) * p.d * S, age: 0 });
                             drops[i] = spawnDrop(false);
                             continue;
                         }
-                        if (p.y > H + p.len) { drops[i] = spawnDrop(false); continue; }
-                        const w = (1.2 + 1.6 * p.d) * S;
-                        const a = Math.min(0.85, 0.22 + 0.4 * p.d) * fade;
+                        const w = (1.1 + 1.1 * p.d) * S, a = Math.min(0.9, 0.2 + 0.42 * p.d) * fade * shown;
                         g.globalAlpha = a > 1 ? 1 : a;
-                        const kx = w / streak.width, ky = p.len / streak.height;
+                        const kx = w / streak.width * 2, ky = p.len / streak.height;
                         g.setTransform(dy * kx * fxDpr, -dx * kx * fxDpr, dx * ky * fxDpr, dy * ky * fxDpr, p.x * fxDpr, p.y * fxDpr);
                         g.drawImage(streak, -streak.width / 2, -streak.height);
                     }
-                    // splashes: a flat ring that spreads and one to three droplets hopping off
                     g.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    g.strokeStyle = 'rgb(220,236,255)';
-                    g.fillStyle = 'rgb(230,242,255)';
-                    for (let i = splashes.length - 1; i >= 0; i--) {
-                        const s = splashes[i];
+                    g.fillStyle = 'rgb(232,243,255)';
+                    for (let i = spray.length - 1; i >= 0; i--) {
+                        const s = spray[i];
                         s.age += dt;
-                        const u = s.age / 0.42;
-                        if (u >= 1) { splashes.splice(i, 1); continue; }
-                        const rx = (3 + 15 * Math.sqrt(u)) * s.d * S;
-                        g.globalAlpha = (1 - u) * 0.55 * fade;
-                        g.lineWidth = 1.2 * s.d * S;
+                        const u = s.age / 0.4, y = s.y + s.vy * s.age + 760 * s.age * s.age;
+                        if (u >= 1 || y > H + 4) { spray.splice(i, 1); continue; }
+                        g.globalAlpha = Math.min(1, (1 - u) * 0.8 * fade);
                         g.beginPath();
-                        g.ellipse(s.x, s.y, rx, rx * 0.26, 0, 0, Math.PI * 2);
-                        g.stroke();
-                        for (const q of s.drops) {
-                            const x = s.x + q.vx * s.age, y = s.y + q.vy * s.age + 700 * s.age * s.age;
-                            if (y > s.y + 2) continue;
-                            g.beginPath();
-                            g.arc(x, y, 1.3 * s.d * S, 0, Math.PI * 2);
-                            g.fill();
-                        }
+                        g.arc(s.x + s.vx * s.age, y, s.r, 0, Math.PI * 2);
+                        g.fill();
                     }
                 },
             };
         },
 
-        fog: () => {
-            // long, soft banks of mist lying low and drifting sideways; near banks pass faster
-            const banks = [];
-            const S = fxSize();
-            const spawn = (initial) => {
-                const layer = Math.floor(Math.random() * 3);
-                const w = fxRand(700, 1300) * (0.7 + layer * 0.25) * S;
-                return {
-                    layer, w, h: w * fxRand(0.26, 0.36), v: fxPick(['puffA', 'puffB', 'puffC']),
-                    x: initial ? fxRand(-w * 0.2, W + w * 0.2) : -w * 0.55,
-                    y: H * (0.42 + layer * 0.17 + fxRand(-0.08, 0.1)),
-                    vx: fxRand(6, 12) * (0.6 + layer * 0.45) * S, ph: fxRand(0, 6.3), rot: fxRand(-0.05, 0.05), flip: Math.random() < 0.5,
-                    a: fxRand(0.09, 0.16) * (0.75 + layer * 0.2),
-                };
-            };
-            return {
-                lowRes: true,
-                frame(g, dt, t) {
-                    fxSync(banks, Math.round(22 * Math.max(fxVolume, 0.3)), spawn);
-                    const k = Math.min(1.8, 0.4 + 0.8 * Math.max(1, fxOpacity));
-                    g.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    g.globalAlpha = 1;
-                    g.fillStyle = `rgba(212,222,236,${Math.min(0.12, 0.05 * k)})`;
-                    g.fillRect(0, 0, W, H);
-                    const haze = g.createLinearGradient(0, H, 0, H * 0.45);
-                    haze.addColorStop(0, `rgba(220,228,240,${Math.min(0.5, 0.28 * k)})`);
-                    haze.addColorStop(1, 'rgba(220,228,240,0)');
-                    g.fillStyle = haze;
-                    g.fillRect(0, H * 0.45, W, H * 0.55);
-                    banks.sort((a, b) => a.layer - b.layer);
-                    for (let i = 0; i < banks.length; i++) {
-                        const p = banks[i];
-                        p.x += p.vx * dt;
-                        if (p.x > W + p.w * 0.6) { banks[i] = spawn(false); continue; }
-                        const img = fxBlurred(p.v, 7);
-                        if (!img) continue;
-                        const y = p.y + Math.sin(t * 0.15 + p.ph) * 10 * S;
-                        const w = p.w * img.fxPad, h = p.h * img.fxPad;
-                        fxDraw(g, img, p.x, y, p.flip ? -w : w, h, p.rot, Math.min(0.6, p.a * k));
-                    }
-                },
-            };
-        },
+        fog: () => ({ lowRes: true, frame(g, dt, t) { fxDrawAir(g, 'fog', t); } }),
 
         steam: () => {
-            // hot steam billowing up from below: white cel-shaded puffs that swell and thin out as
-            // they rise, and a few curling wisps between them
-            const puffs = [], wisps = [];
-            const S = fxSize();
-            const spawnPuff = (initial) => {
-                const life = fxRand(6, 10);
-                return {
-                    v: fxPick(['puffA', 'puffB', 'puffC']), life, age: initial ? fxRand(0, life * 0.9) : 0,
-                    x0: fxRand(-60, W + 60), s0: fxRand(130, 220) * S, vy: -fxRand(50, 85) * S, ph: fxRand(0, 6.3),
-                    rot: fxRand(-0.5, 0.5), vr: fxRand(-0.15, 0.15), a: fxRand(0.55, 0.8), flip: Math.random() < 0.5,
-                };
-            };
-            const spawnWisp = (initial) => ({ x: fxRand(W * 0.05, W * 0.95), age: initial ? fxRand(0, 4) : 0, life: fxRand(4, 6), len: fxRand(140, 260) * S, amp: fxRand(10, 20) * S, ph: fxRand(0, 6.3), w: fxRand(5, 9) * S });
-            const WISP_SCALE = 0.25;
-            let wispLayer = null;
+            // the billows themselves are air; tiny droplets glint in them on their way up
+            const S = fxSize(), drops = [];
+            const spawn = (initial) => { const life = fxRand(3.5, 7); return { x: fxRand(0, W), y: H + 10, vy: -fxRand(38, 80) * S, age: initial ? fxRand(0, life) : 0, life, ph: fxRand(0, 6.3), s: fxRand(9, 19) * S }; };
             return {
                 frame(g, dt, t) {
-                    fxSync(puffs, fxCount(32), spawnPuff);
-                    fxSync(wisps, Math.max(0, Math.round(6 * fxVolume)), spawnWisp);
-                    const fade = fxFade();
-                    for (let i = 0; i < puffs.length; i++) {
-                        const p = puffs[i];
+                    fxDrawAir(g, 'steam', t);
+                    fxSync(drops, fxCount(26), spawn);
+                    const fade = fxFade(), glow = fxGlow('255,255,255', '226,232,250');
+                    for (let i = 0; i < drops.length; i++) {
+                        const p = drops[i];
                         p.age += dt;
-                        if (p.age >= p.life) { puffs[i] = spawnPuff(false); continue; }
+                        if (p.age >= p.life) { drops[i] = spawn(false); continue; }
                         const u = p.age / p.life;
-                        const size = p.s0 * (0.6 + 1.8 * u);
-                        const x = p.x0 + Math.sin(p.age * 0.7 + p.ph) * 26 * S * (0.3 + u);
-                        const y = H + p.s0 * 0.7 + p.vy * p.age;
-                        const a = p.a * fxSmooth(0, 0.12, u) * Math.pow(1 - u, 1.3) * fade;
-                        const r = p.rot + p.vr * p.age;
-                        const m = p.flip ? -1 : 1;
-                        // crisp and cel-shaded while young, dissolving as it swells
-                        if (u < 0.45) fxDraw(g, fxImages[p.v], x, y, size * m, size, r, a * (1 - u / 0.45) * 0.35);
-                        const soft = fxBlurred(p.v, 6);
-                        if (soft) fxDraw(g, soft, x, y, size * soft.fxPad * m, size * soft.fxPad, r, a * Math.min(1, 0.65 + u));
+                        fxDraw(g, glow, p.x + Math.sin(p.age * 1.1 + p.ph) * 22 * S, p.y + p.vy * p.age, p.s, p.s, 0, Math.sin(Math.PI * u) * (0.45 + 0.3 * Math.sin(t * 5 + p.ph)) * fade);
                     }
-                    if (!wisps.length) return;
-                    // Soft and faint, so the wisps melt into the clouds instead of reading as lines.
-                    // They are drawn on a small canvas and stretched back up, which blurs them; a
-                    // blur filter looks the same but has to be worked out again for every stroke
-                    // of every frame, which alone slowed the effect to a crawl.
-                    const lw = Math.max(1, Math.ceil(W * WISP_SCALE)), lh = Math.max(1, Math.ceil(H * WISP_SCALE));
-                    if (!wispLayer || wispLayer.width !== lw || wispLayer.height !== lh) wispLayer = fxCanvas(lw, lh);
-                    const main = g;
-                    g = wispLayer.getContext('2d');
-                    g.setTransform(1, 0, 0, 1, 0, 0);
-                    g.clearRect(0, 0, lw, lh);
-                    g.setTransform(WISP_SCALE, 0, 0, WISP_SCALE, 0, 0);
-                    g.lineCap = 'round';
-                    g.lineJoin = 'round';
-                    g.strokeStyle = 'rgb(250,251,255)';
-                    for (let i = 0; i < wisps.length; i++) {
-                        const w = wisps[i];
-                        w.age += dt;
-                        if (w.age >= w.life) { wisps[i] = spawnWisp(false); continue; }
-                        const u = w.age / w.life;
-                        const base = H * (1.02 - 0.55 * u);
-                        const env = Math.sin(Math.PI * u) * fade;
-                        g.beginPath();
-                        for (let k = 0; k <= 16; k++) {
-                            const f = k / 16;
-                            const y = base - f * w.len;
-                            const x = w.x + Math.sin(f * 5 + w.ph + t * 1.3) * w.amp * (0.3 + f * 1.2);
-                            if (k === 0) g.moveTo(x, y); else g.lineTo(x, y);
-                        }
-                        // a wide faint body and a brighter core
-                        g.globalAlpha = 0.08 * env;
-                        g.lineWidth = w.w * (2 - 0.8 * u);
-                        g.stroke();
-                        g.globalAlpha = 0.14 * env;
-                        g.lineWidth = w.w * 0.55 * (1.2 - 0.6 * u);
-                        g.stroke();
-                    }
-                    main.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    main.globalAlpha = 1;
-                    main.drawImage(wispLayer, 0, 0, lw / WISP_SCALE, lh / WISP_SCALE);
                 },
             };
         },
 
         darkness: () => {
-            // the scene sinks into shadow: dark smoke creeping in from the edges, a heavy vignette
-            // and faint violet motes drifting up
-            const miasma = [], motes = [];
-            const S = fxSize();
-            const spawnMiasma = () => {
-                const side = Math.floor(Math.random() * 4), along = Math.random(), off = fxRand(-0.08, 0.06);
-                const pos = [[off * W, along * H], [W - off * W, along * H], [along * W, H - off * H], [along * W, off * H]][side];
-                const drift = fxRand(4, 10) * (Math.random() < 0.5 ? 1 : -1);
-                return {
-                    x: pos[0], y: pos[1], s: fxRand(380, 700) * S, v: Math.random() < 0.5 ? 'darkA' : 'darkB', ph: fxRand(0, 6.3), sp: fxRand(0.25, 0.6),
-                    rot: fxRand(0, 6.3), vr: fxRand(-0.05, 0.05), vx: side < 2 ? 0 : drift, vy: side < 2 ? drift : 0, a: fxRand(0.55, 0.85), flip: Math.random() < 0.5,
-                };
-            };
-            const spawnMote = (initial) => ({ x: fxRand(0, W), y: initial ? fxRand(0, H) : H + 20, d: fxRand(0.5, 1.2), vy: -fxRand(10, 28), ph: fxRand(0, 6.3), fl: fxRand(1.5, 4) });
-            let vignette = null, vw = 0, vh = 0;
+            // smoke creeps in from the edges and violet embers of light drift through it
+            const S = fxSize(), motes = [];
+            const spawn = (initial) => ({ x: fxRand(0, W), y: initial ? fxRand(0, H) : H + 20, d: fxRand(0.45, 1.2), vy: -fxRand(9, 25), ph: fxRand(0, 6.3), fl: fxRand(0.8, 2.4) });
             return {
-                lowRes: true,
                 frame(g, dt, t) {
-                    fxSync(miasma, fxCount(14), spawnMiasma);
-                    fxSync(motes, fxCount(30), spawnMote);
-                    const k = Math.min(1.6, 0.35 + 0.65 * Math.max(1, fxOpacity));
-                    g.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    g.globalAlpha = 1;
-                    g.fillStyle = `rgba(6,2,14,${Math.min(0.45, 0.24 * k)})`;
-                    g.fillRect(0, 0, W, H);
-                    for (let i = 0; i < miasma.length; i++) {
-                        const p = miasma[i];
-                        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
-                        if (p.x < -p.s || p.x > W + p.s || p.y < -p.s || p.y > H + p.s) { miasma[i] = spawnMiasma(); continue; }
-                        const pulse = 0.75 + 0.25 * Math.sin(t * p.sp + p.ph);
-                        const img = fxBlurred(p.v, 5);
-                        if (!img) continue;
-                        const s = p.s * (0.92 + 0.12 * pulse) * img.fxPad;
-                        fxDraw(g, img, p.x, p.y, p.flip ? -s : s, s, p.rot, Math.min(0.95, p.a * pulse * k));
-                    }
-                    if (!vignette || vw !== W || vh !== H) {
-                        vw = W; vh = H;
-                        vignette = fxCanvas(Math.max(1, Math.round(W / 4)), Math.max(1, Math.round(H / 4)));
-                        const vg = vignette.getContext('2d');
-                        const grad = vg.createRadialGradient(W / 8, H / 8, Math.min(W, H) / 20, W / 8, H / 8, Math.hypot(W, H) / 8);
-                        grad.addColorStop(0, 'rgba(4,0,10,0)');
-                        grad.addColorStop(0.5, 'rgba(4,0,10,0.4)');
-                        grad.addColorStop(1, 'rgba(2,0,6,1)');
-                        vg.fillStyle = grad;
-                        vg.fillRect(0, 0, vignette.width, vignette.height);
-                    }
-                    g.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    g.globalAlpha = Math.min(1, 0.75 * k);
-                    g.drawImage(vignette, 0, 0, W, H);
-                    const glow = fxImages.glowViolet;
+                    fxDrawAir(g, 'darkness', t);
+                    fxSync(motes, fxCount(30), spawn);
+                    const fade = fxFade(), glow = fxGlow('232,214,255', '142,84,255');
+                    g.globalCompositeOperation = 'lighter';
                     for (let i = 0; i < motes.length; i++) {
                         const p = motes[i];
                         p.y += p.vy * p.d * dt;
-                        p.x += Math.sin(t * 0.7 + p.ph) * 9 * p.d * dt;
-                        if (p.y < -20) { motes[i] = spawnMote(false); continue; }
-                        const f = 0.55 + 0.45 * Math.sin(t * p.fl + p.ph);
-                        const s = (16 + 12 * p.d) * S;
-                        fxDraw(g, glow, p.x, p.y, s, s, 0, f * 0.75 * Math.min(1, k));
+                        p.x += Math.sin(t * 0.6 + p.ph) * 11 * p.d * dt;
+                        if (p.y < -20) { motes[i] = spawn(false); continue; }
+                        const f = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * p.fl + p.ph), 2), s = (20 + 22 * p.d) * S;
+                        fxDraw(g, glow, p.x, p.y, s, s, 0, f * 0.8 * fxSmooth(0, 1.2, fx.shown) * fade);
                     }
+                    g.globalCompositeOperation = 'source-over';
                 },
             };
         },
 
         aurora: () => {
-            // curtains of light with rays that ripple along them, and twinkling stars
-            const S = fxSize();
-            const stars = [];
-            const spawnStar = () => ({ x: fxRand(0, W), y: Math.pow(Math.random(), 1.4) * H * 0.6, r: fxRand(0.8, 2.2) * S, ph: fxRand(0, 6.3), sp: fxRand(0.8, 2.6), big: Math.random() < 0.12 });
-            const ribbons = [0, 1, 2, 3, 4].map(i => ({
-                y: fxRand(0.14, 0.3) + i * 0.035, h: fxRand(0.16, 0.28), a1: fxRand(0.03, 0.06), f1: fxRand(1.2, 2.4), s1: fxRand(0.05, 0.12) * (Math.random() < 0.5 ? 1 : -1),
-                a2: fxRand(0.01, 0.025), f2: fxRand(4, 7), s2: fxRand(0.15, 0.3), ph: fxRand(0, 6.3), c: fxRand(0.25, 0.75), span: fxRand(0.35, 0.6), drift: fxRand(0.01, 0.025),
-                pal: i % 2 ? 'auroraB' : 'auroraA', ray: fxRand(0, 6.3),
-            }));
-            const pals = {
-                auroraA: [[0, 'rgba(150,90,255,0)'], [0.35, 'rgba(150,90,255,0.22)'], [0.68, 'rgba(50,225,190,0.55)'], [0.9, 'rgba(120,255,170,0.95)'], [0.97, 'rgba(210,255,225,1)'], [1, 'rgba(210,255,225,0)']],
-                auroraB: [[0, 'rgba(255,90,200,0)'], [0.3, 'rgba(255,100,210,0.2)'], [0.62, 'rgba(120,110,255,0.45)'], [0.88, 'rgba(70,235,210,0.9)'], [0.97, 'rgba(200,255,240,1)'], [1, 'rgba(200,255,240,0)']],
-            };
+            // curtains of light over a night sky, with twinkling stars
+            const S = fxSize(), stars = [];
+            const spawn = () => ({ x: fxRand(0, W), y: Math.pow(Math.random(), 1.3) * H * 0.72, r: Math.pow(Math.random(), 2.2) * 1.5 + 0.6, ph: fxRand(0, 6.3), sp: fxRand(0.6, 2.2), big: Math.random() < 0.06 });
             return {
-                blend: 'screen',
                 frame(g, dt, t) {
-                    fxSync(stars, fxCount(70), spawnStar);
-                    const fade = fxFade();
-                    const sparkle = fxSparkle(), dot = fxImages.glowCool;
-                    for (const s of stars) {
-                        const tw = 0.5 + 0.5 * Math.sin(t * s.sp + s.ph);
-                        fxDraw(g, dot, s.x, s.y, s.r * 3, s.r * 3, 0, (0.35 + 0.65 * tw) * fade);
-                        if (s.big && tw > 0.7) fxDraw(g, sparkle, s.x, s.y, s.r * 9, s.r * 9, 0, (tw - 0.7) * 2.4 * fade);
-                    }
+                    fxDrawAir(g, 'aurora', t);
+                    fxSync(stars, fxCount(120), spawn);
+                    const fade = fxFade() * fxSmooth(0.3, 1.8, fx.shown), dot = fxGlow('255,255,255', '176,206,255'), sparkle = fxSparkle();
                     g.globalCompositeOperation = 'lighter';
-                    const count = Math.max(1, Math.min(5, Math.round(3 * fxVolume)));
-                    const step = Math.max(5, W / 240);
-                    g.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    for (let r = 0; r < count; r++) {
-                        const b = ribbons[r];
-                        const strip = fxAuroraStrip(b.pal, pals[b.pal]);
-                        const cx = W * (b.c + Math.sin(t * b.drift + b.ph) * 0.18), half = W * b.span;
-                        for (let x = cx - half; x <= cx + half; x += step) {
-                            const env = fxSmooth(half, half * 0.35, Math.abs(x - cx));
-                            if (env <= 0.01) continue;
-                            // waves keep their shape on narrow (phone) screens
-                            const u = x / Math.max(W, 1000);
-                            const yb = H * (b.y + Math.sin(u * b.f1 * 6.283 + t * b.s1 * 6.283 + b.ph) * b.a1 + Math.sin(u * b.f2 * 6.283 - t * b.s2 * 6.283) * b.a2);
-                            const ray = (0.5 + 0.5 * Math.sin(x * 0.045 + t * 0.9 + b.ray)) * (0.55 + 0.45 * Math.sin(x * 0.012 - t * 0.35 + b.ray * 2));
-                            const h = H * b.h * (0.65 + 0.5 * ray);
-                            g.globalAlpha = Math.min(1, (0.18 + 0.5 * ray) * env * 0.56 * fade);
-                            g.drawImage(strip, x - step * 1.25, yb - h, step * 2.5, h);
-                        }
+                    for (const s of stars) {
+                        const tw = 0.5 + 0.5 * Math.sin(t * s.sp + s.ph), r = s.r * 9 * S;
+                        fxDraw(g, dot, s.x, s.y, r, r, 0, (0.3 + 0.7 * tw) * (1 - 0.65 * s.y / (H * 0.72)) * fade);
+                        if (s.big && tw > 0.7) fxDraw(g, sparkle, s.x, s.y, 15 * S, 15 * S, 0, (tw - 0.7) * 2 * fade);
                     }
                     g.globalCompositeOperation = 'source-over';
                 },
@@ -13206,55 +13892,49 @@ personaEditorAvatarImg.onerror = () => {
             const S = fxSize();
             const embers = [], pops = [], bokeh = [];
             const spawnEmber = (initial) => {
-                const life = fxRand(2.4, 5.5);
-                return { x: fxRand(-20, W + 20), y: initial ? fxRand(H * 0.2, H + 10) : H + fxRand(5, 30), vx: 0, vy: -fxRand(40, 90), d: fxRand(0.5, 1.2), life, age: initial ? fxRand(0, life * 0.8) : 0, s: fxRand(11, 20), ph: fxRand(0, 6.3), wob: fxRand(0.8, 2.2) };
+                const life = fxRand(2.6, 6.2), d = Math.pow(Math.random(), 1.4) * 0.85 + 0.4;
+                return { x: fxRand(-20, W + 20), y: initial ? fxRand(H * 0.15, H + 10) : H + fxRand(5, 30), vx: 0, vy: -fxRand(40, 90), d, life, age: initial ? fxRand(0, life * 0.8) : 0, s: fxRand(28, 50), ph: fxRand(0, 6.3), wob: fxRand(0.7, 1.9) };
             };
-            const spawnBokeh = (initial) => ({ x: fxRand(0, W), y: initial ? fxRand(0, H) : H + 40, r: fxRand(16, 30) * S, vy: -fxRand(22, 40), ph: fxRand(0, 6.3) });
+            const spawnBokeh = (initial) => ({ x: fxRand(0, W), y: initial ? fxRand(H * 0.3, H) : H + 40, r: fxRand(9, 22) * S, vy: -fxRand(24, 46), ph: fxRand(0, 6.3), a: fxRand(0.16, 0.34) });
             let nextPop = fxRand(0.8, 2.5);
             return {
-                blend: 'screen',
                 frame(g, dt, t) {
-                    fxSync(embers, fxCount(120), spawnEmber);
-                    fxSync(bokeh, Math.round(fxCount(4)), spawnBokeh);
-                    const fade = fxFade(), wind = 14 * (fxWind(t, 3.1) - 0.8);
-                    const flick = 0.82 + 0.1 * Math.sin(t * 7.3) + 0.08 * Math.sin(t * 13.1 + 1.1);
-                    const base = g.createLinearGradient(0, H, 0, H - 240 * S);
-                    base.addColorStop(0, `rgba(255,70,10,${Math.min(0.5, 0.3 * fade * flick)})`);
-                    base.addColorStop(0.45, `rgba(255,130,30,${Math.min(0.2, 0.1 * fade * flick)})`);
-                    base.addColorStop(1, 'rgba(255,90,20,0)');
-                    g.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
-                    g.globalAlpha = 1;
-                    g.fillStyle = base;
-                    g.fillRect(0, H - 240 * S, W, 240 * S);
-                    g.globalCompositeOperation = 'lighter';
-                    const hot = fxImages.glowEmberHot, mid = fxImages.glowEmber, cool = fxImages.glowEmberCool;
+                    fxDrawAir(g, 'sparks', t);
+                    fxSync(embers, fxCount(125), spawnEmber);
+                    fxSync(bokeh, Math.round(fxCount(7)), spawnBokeh);
+                    const fade = fxFade(), wind = 16 * (fxWind(t, 3.1) - 0.8);
+                    const hot = fxGlow('255,246,214', '255,168,62'), mid = fxGlow('255,206,130', '255,104,24'), cool = fxGlow('255,132,82', '206,42,12');
                     const kd = 1 - Math.exp(-2.5 * dt);
+                    g.globalCompositeOperation = 'lighter';
+                    const disc = fxBokeh('255,128,44');
+                    for (let i = 0; i < bokeh.length; i++) {
+                        const p = bokeh[i];
+                        p.y += p.vy * dt;
+                        p.x += Math.sin(t * 0.6 + p.ph) * 14 * dt;
+                        if (p.y < H * 0.1) { bokeh[i] = spawnBokeh(false); continue; }
+                        fxDraw(g, disc, p.x, p.y, p.r * 2, p.r * 2, 0, p.a * fxSmooth(H * 0.1, H * 0.6, p.y) * fade);
+                    }
                     for (let i = 0; i < embers.length; i++) {
                         const p = embers[i];
                         p.age += dt;
                         if (p.age >= p.life || p.y < -30) { embers[i] = spawnEmber(false); continue; }
                         const u = p.age / p.life;
-                        p.vx += (wind + Math.sin(t * p.wob + p.ph) * 38 * p.d - p.vx) * kd;
-                        p.vy += (-(55 + 85 * p.d) * S - p.vy) * kd;
+                        // the rising heat carries them in curls
+                        const curl = Math.sin(t * p.wob + p.ph) * 34 + Math.sin(p.y * 0.021 + p.ph * 3 + t * 0.7) * 30;
+                        p.vx += (wind + curl * p.d - p.vx) * kd;
+                        p.vy += (-(52 + 92 * p.d) * S * (1 - 0.3 * u) - p.vy) * kd;
                         p.x += p.vx * dt;
                         p.y += p.vy * dt;
-                        const size = p.s * p.d * S * (1 - 0.55 * u);
-                        const a = fxSmooth(0, 0.08, u) * (1 - fxSmooth(0.6, 1, u)) * (0.75 + 0.25 * Math.sin(t * 17 + p.ph * 7)) * fade;
-                        const long = Math.hypot(p.vx, p.vy) * 0.05;
-                        // white-hot → orange → red, cross-faded
-                        if (u < 0.35) {
-                            const f = u / 0.35;
-                            fxDrawStreak(g, hot, p.x, p.y, size, p.vx, p.vy, long, a * (1 - f));
-                            fxDrawStreak(g, mid, p.x, p.y, size, p.vx, p.vy, long, a * f);
-                        } else {
-                            const f = Math.min(1, (u - 0.35) / 0.4);
-                            fxDrawStreak(g, mid, p.x, p.y, size, p.vx, p.vy, long, a * (1 - f));
-                            fxDrawStreak(g, cool, p.x, p.y, size, p.vx, p.vy, long, a * f);
-                        }
+                        const size = p.s * p.d * S * (1 - 0.5 * u);
+                        const a = fxSmooth(0, 0.08, u) * (1 - fxSmooth(0.55, 1, u)) * (0.72 + 0.28 * Math.sin(t * 15 + p.ph * 7)) * fade;
+                        const long = Math.hypot(p.vx, p.vy) * 0.07;
+                        const [from, to, f] = u < 0.35 ? [hot, mid, u / 0.35] : [mid, cool, Math.min(1, (u - 0.35) / 0.4)];
+                        fxDrawStreak(g, from, p.x, p.y, size, p.vx, p.vy, long, a * (1 - f));
+                        fxDrawStreak(g, to, p.x, p.y, size, p.vx, p.vy, long, a * f);
                     }
                     nextPop -= dt;
                     if (nextPop <= 0 && pops.length < 60) {
-                        nextPop = fxRand(1.2, 3.5) / Math.max(0.4, fxVolume);
+                        nextPop = fxRand(1.6, 4.2) / Math.max(0.4, fxVolume);
                         const x = fxRand(W * 0.08, W * 0.92), y = H - fxRand(0, 60) * S;
                         for (let n = 0, m = 6 + Math.floor(Math.random() * 7); n < m; n++) {
                             const ang = -Math.PI / 2 + fxRand(-0.75, 0.75), sp = fxRand(220, 460) * S;
@@ -13270,16 +13950,7 @@ personaEditorAvatarImg.onerror = () => {
                         p.x += p.vx * dt;
                         p.y += p.vy * dt;
                         const u = p.age / p.life;
-                        fxDrawStreak(g, u < 0.5 ? hot : mid, p.x, p.y, 8 * S, p.vx, p.vy, Math.hypot(p.vx, p.vy) * 0.045, (1 - u) * fade);
-                    }
-                    const soft = fxBlurred('glowEmber', 4);
-                    for (let i = 0; i < bokeh.length; i++) {
-                        const p = bokeh[i];
-                        p.y += p.vy * dt;
-                        p.x += Math.sin(t * 0.6 + p.ph) * 12 * dt;
-                        if (p.y < -60) { bokeh[i] = spawnBokeh(false); continue; }
-                        const s = p.r * 2 * (soft ? soft.fxPad : 1);
-                        fxDraw(g, soft || mid, p.x, p.y, s, s, 0, 0.45 * fxSmooth(-60, H * 0.3, p.y) * fade);
+                        fxDrawStreak(g, u < 0.5 ? hot : mid, p.x, p.y, 19 * S, p.vx, p.vy, Math.hypot(p.vx, p.vy) * 0.09, (1 - u) * fade);
                     }
                     g.globalCompositeOperation = 'source-over';
                 },
@@ -13291,40 +13962,38 @@ personaEditorAvatarImg.onerror = () => {
             const S = fxSize();
             const flies = [], bokeh = [];
             const spawn = () => ({
-                x: fxRand(0, W), y: H * (0.25 + 0.75 * Math.sqrt(Math.random())), d: fxRand(0.5, 1.15), head: fxRand(0, 6.3),
-                sp: fxRand(12, 30), ph: fxRand(0, 6.3), flash: fxRand(0, 3), dur: fxRand(0.9, 1.7), gap: fxRand(1.5, 4.5), s: fxRand(32, 46),
+                x: fxRand(0, W), y: H * (0.2 + 0.8 * Math.sqrt(Math.random())), d: Math.pow(Math.random(), 1.2) * 0.85 + 0.4, head: fxRand(0, 6.3),
+                sp: fxRand(12, 32), ph: fxRand(0, 6.3), flash: fxRand(0, 3), dur: fxRand(1.1, 2.1), gap: fxRand(1.4, 4.2), s: fxRand(70, 116),
             });
-            const spawnBokeh = () => ({ x: fxRand(0, W), y: fxRand(H * 0.3, H), r: fxRand(22, 40) * S, ph: fxRand(0, 6.3), sp: fxRand(0.3, 0.7) });
+            const spawnBokeh = () => ({ x: fxRand(0, W), y: fxRand(H * 0.3, H), r: fxRand(11, 25) * S, ph: fxRand(0, 6.3), sp: fxRand(0.3, 0.7) });
             return {
-                blend: 'screen',
                 frame(g, dt, t) {
-                    fxSync(flies, fxCount(50), spawn);
-                    fxSync(bokeh, Math.round(fxCount(3)), spawnBokeh);
-                    const fade = fxFade(), img = fxImages.glowFirefly, sparkle = fxSparkle();
+                    fxDrawAir(g, 'fireflies', t);
+                    fxSync(flies, fxCount(54), spawn);
+                    fxSync(bokeh, Math.round(fxCount(6)), spawnBokeh);
+                    const fade = fxFade(), img = fxGlow('255,255,214', '190,240,72'), disc = fxBokeh('186,232,92');
                     g.globalCompositeOperation = 'lighter';
+                    for (const p of bokeh) {
+                        p.x += Math.sin(t * 0.2 + p.ph) * 9 * dt;
+                        p.y += Math.cos(t * 0.17 + p.ph) * 7 * dt;
+                        fxDraw(g, disc, p.x, p.y, p.r * 2, p.r * 2, 0, Math.pow(0.5 + 0.5 * Math.sin(t * p.sp + p.ph), 2) * 0.26 * fade);
+                    }
                     for (const p of flies) {
                         p.head += (Math.sin(t * 0.6 + p.ph) * 0.9 + fxRand(-0.8, 0.8)) * dt;
                         // steer back when leaving the area
-                        const tx = p.x < W * 0.03 ? 1 : p.x > W * 0.97 ? -1 : 0, ty = p.y < H * 0.2 ? 1 : p.y > H * 0.98 ? -1 : 0;
+                        const tx = p.x < W * 0.03 ? 1 : p.x > W * 0.97 ? -1 : 0, ty = p.y < H * 0.16 ? 1 : p.y > H * 0.98 ? -1 : 0;
                         if (tx || ty) {
                             const want = Math.atan2(ty, tx);
                             p.head += Math.atan2(Math.sin(want - p.head), Math.cos(want - p.head)) * Math.min(1, 2 * dt);
                         }
-                        p.x += Math.cos(p.head) * p.sp * p.d * S * dt;
-                        p.y += (Math.sin(p.head) * 0.6 * p.sp + Math.sin(t * 1.3 + p.ph) * 6) * p.d * S * dt;
+                        const vx = Math.cos(p.head) * p.sp * p.d * S, vy = (Math.sin(p.head) * 0.6 * p.sp + Math.sin(t * 1.3 + p.ph) * 7) * p.d * S;
+                        p.x += vx * dt;
+                        p.y += vy * dt;
                         p.flash -= dt;
-                        if (p.flash < -p.dur) { p.flash = p.gap; p.gap = fxRand(1.5, 4.5); }
+                        if (p.flash < -p.dur) { p.flash = p.gap; p.gap = fxRand(1.4, 4.2); }
                         const e = p.flash < 0 ? Math.pow(Math.sin(Math.PI * (-p.flash / p.dur)), 1.5) : 0;
-                        const size = p.s * p.d * S * (0.62 + 0.5 * e);
-                        fxDraw(g, img, p.x, p.y, size, size, 0, (0.07 + 0.93 * e) * fade);
-                        if (e > 0.8 && p.d > 0.95) fxDraw(g, sparkle, p.x, p.y, size * 0.9, size * 0.9, 0.4, (e - 0.8) * 2.5 * fade);
-                    }
-                    const soft = fxBlurred('glowFirefly', 4);
-                    for (const p of bokeh) {
-                        p.x += Math.sin(t * 0.2 + p.ph) * 8 * dt;
-                        p.y += Math.cos(t * 0.17 + p.ph) * 6 * dt;
-                        const s = p.r * 2 * (soft ? soft.fxPad : 1);
-                        fxDraw(g, soft || img, p.x, p.y, s, s, 0, (0.2 + 0.25 * (0.5 + 0.5 * Math.sin(t * p.sp + p.ph))) * fade);
+                        const size = p.s * p.d * S * (0.45 + 0.65 * e);
+                        fxDrawStreak(g, img, p.x, p.y, size, vx, vy, Math.hypot(vx, vy) * 0.25, (0.2 + 0.8 * e) * fade);
                     }
                     g.globalCompositeOperation = 'source-over';
                 },
@@ -14354,24 +15023,24 @@ personaEditorAvatarImg.onerror = () => {
             modal.appendChild(h3);
 
             const p = document.createElement('p');
-            p.style.cssText = 'margin:0 0 10px;font-size:0.9em;color:#ccc;line-height:1.5;';
+            p.style.cssText = 'margin:0 0 10px;font-size:0.9em;color:var(--text-2);line-height:1.5;';
             p.textContent = infoText;
             modal.appendChild(p);
 
             if (warningText) {
                 const warn = document.createElement('p');
-                warn.style.cssText = 'margin:0 0 12px;font-size:0.85em;color:#ffaa44;background:rgba(255,150,50,0.08);padding:8px 10px;border-radius:6px;border:1px solid rgba(255,150,50,0.25);';
+                warn.style.cssText = 'margin:0 0 12px;font-size:0.85em;color:var(--warn);background:rgba(255,150,50,0.08);padding:8px 10px;border-radius:6px;border:1px solid rgba(255,150,50,0.25);';
                 warn.textContent = warningText;
                 modal.appendChild(warn);
             }
 
             const modelLabel = document.createElement('label');
             modelLabel.textContent = 'AI Model:';
-            modelLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
+            modelLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:var(--text-2);';
             modal.appendChild(modelLabel);
 
             const modelDropdown = document.createElement('select');
-            modelDropdown.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;';
+            modelDropdown.style.cssText = 'width:100%;background-color:var(--surface-2);color:var(--text);border:1px solid var(--line-2);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;';
             const models = appSettings.availableModels || [];
             if (models.length === 0) {
                 const opt = document.createElement('option');
@@ -14441,6 +15110,7 @@ personaEditorAvatarImg.onerror = () => {
             }),
             ...(signal ? { signal } : {})
         }, modelId);
+        watchForStop(response, messages, { url: targetApiUrlToSend, apiKey: apiKeyToSend, signal, chat });
         if (!response.ok) throw await readProviderError(response);
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -14471,7 +15141,7 @@ personaEditorAvatarImg.onerror = () => {
                 try {
                     const parsed = JSON.parse(dataContent);
                     if (parsed.error) noteStreamError(parsed.error);
-                    if (parsed.usage) recordUsageCost(parsed.usage, chat);
+                    if (parsed.usage) recordUsageCost(parsed.usage, chat, { request: messages });
                     const delta = parsed.choices?.[0]?.delta;
                     if (delta?.content) fullText += delta.content;
                     reasoningText += extractReasoningDelta(delta);
@@ -15783,6 +16453,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
     // the chat window. A reader sitting at the newest message stays there
     // instead of having it pushed out of view.
     function revealReplyOptionsDropdown(dropdown) {
+        if (replyOptionsDismissed) return;
         const wasHidden = dropdown.classList.contains('hidden');
         dropdown.classList.remove('hidden');
         if (wasHidden && chatWindow && chatWindow._autoScroll !== false) {
@@ -15799,7 +16470,12 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         if (chatTurnInProgress || currentStreamController) return;
         const dropdown = replyOptionsDropdownEl();
         if (!dropdown) return;
-        if (replyOptionsLoading) { revealReplyOptionsDropdown(dropdown); return; }
+        replyOptionsDismissed = false;
+        if (replyOptionsLoading || replyOptionsFailed) {
+            _setReplyRegenBusy(replyOptionsLoading);
+            revealReplyOptionsDropdown(dropdown);
+            return;
+        }
         if (!pendingReplyOptions || !pendingReplyOptions.length) return;
         _setReplyDropdownOptions(pendingReplyOptions);
     }
@@ -15868,6 +16544,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         replyOptionsLoading = false;
         pendingReplyOptions = null;
         replyOptionsForMessageId = null;
+        replyOptionsFailed = false;
         if (replyOptionsController) {
             replyOptionsController.abort();
             replyOptionsController = null;
@@ -15955,6 +16632,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         replyOptionsForMessageId = lastMsg.id;
         const reqId = ++replyOptionsReqId;
 
+        replyOptionsDismissed = false;
         _setReplyDropdownLoading();
 
         const character = characters[currentCharacterId];
@@ -15992,12 +16670,15 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
             const options = await requestReplyOptions(attempts, modelId, reqId);
             if (replyOptionsReqId !== reqId || !options) return;
             pendingReplyOptions = options;
+            chat.replyOptions = { for: replyOptionsKey(lastMsg), options };
+            saveChatSoon(chat);
             _setReplyDropdownOptions(options);
         } catch (err) {
             if (replyOptionsReqId !== reqId) return;
             // A round dropped on purpose is not a failure and leaves no warning.
             if (err && err.name === 'AbortError') { hideReplyOptionsDropdown(); return; }
             pendingReplyOptions = null;
+            replyOptionsFailed = true;
             _setReplyDropdownError(err instanceof ReplyOptionsError
                 ? `Suggestions failed: ${err.message}`
                 : _formatAIError(err, 'Suggestions'));
@@ -16024,9 +16705,42 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
         if (btn.classList.contains('reply-option-loading') || btn.classList.contains('reply-option-error')) return;
         messageInput.value = btn.textContent;
         autoResizeTextarea({ target: messageInput });
-        hideReplyOptionsDropdown();
         messageInput.focus();
+        hideReplyOptionsDropdown();
     });
+
+    // A click anywhere else puts the bar away. On click, not on press: closing it
+    // moves the chat, and a button under the pointer would be missed.
+    // Where the press began counts too: a list that closes on press leaves the
+    // click to whatever lies behind it.
+    const belongsToReplyBar = target => !!target?.closest?.('#reply-options-dropdown, .textarea-wrapper');
+    let replyBarPressed = false;
+    document.addEventListener('pointerdown', (e) => { replyBarPressed = belongsToReplyBar(e.target); }, true);
+    document.addEventListener('click', (e) => {
+        const bar = replyOptionsDropdownEl();
+        if (!e.isTrusted || !bar || bar.classList.contains('hidden')) return;
+        if (replyBarPressed || belongsToReplyBar(e.target)) return;
+        replyOptionsDismissed = true;
+        hideReplyOptionsDropdown();
+    }, true);
+
+    // Names the reply the suggestions were written for: this message, this
+    // variant, this text. An edited or swapped reply no longer matches.
+    function replyOptionsKey(message) {
+        const variant = message?.activeVariant ?? 0;
+        const text = (message?.variations?.[variant]?.main || '').trim();
+        return `${message?.id}|${variant}|${text.length}|${text.slice(-60)}`;
+    }
+
+    // Suggestions are kept with the chat until a message is sent or a new round
+    // replaces them, so coming back to a chat does not ask (and pay) again.
+    function restoreReplyOptions(chat) {
+        const saved = chat?.replyOptions;
+        const lastMsg = chat?.history?.[chat.history.length - 1];
+        if (!replyOptionsEnabled || !saved?.options?.length || !lastMsg || saved.for !== replyOptionsKey(lastMsg)) return;
+        pendingReplyOptions = saved.options;
+        replyOptionsForMessageId = lastMsg.id;
+    }
 
     // ── AI Scenario Generator ──
 
@@ -16036,7 +16750,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
     // sends "low".
     function createGeneratorThinkingToggle() {
         const row = document.createElement('label');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;font-size:0.85em;color:#bbb;cursor:pointer;';
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;font-size:0.85em;color:var(--text-2);cursor:pointer;';
         const text = document.createElement('span');
         text.textContent = 'Thinking (reasoning models only)';
         const input = document.createElement('input');
@@ -16061,7 +16775,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
             modal.appendChild(h3);
 
             const p = document.createElement('p');
-            p.style.cssText = 'margin:0 0 12px;font-size:0.9em;color:#ccc;line-height:1.5;';
+            p.style.cssText = 'margin:0 0 12px;font-size:0.9em;color:var(--text-2);line-height:1.5;';
             p.textContent = isWorld
                 ? `Optionally describe elements that must be part of the opening scene in ${charName} (location, conflict, characters, atmosphere…). Leave empty for a random opening scene.`
                 : `Optionally describe elements that must be part of the scenario for ${charName} (genre, setting, relationship, circumstances…). Leave empty for a random scenario.`;
@@ -16069,7 +16783,7 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
 
             const hintLabel = document.createElement('label');
             hintLabel.textContent = 'Scenario hints (optional):';
-            hintLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
+            hintLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:var(--text-2);';
             modal.appendChild(hintLabel);
 
             const hintInput = document.createElement('textarea');
@@ -16077,16 +16791,16 @@ Do not write dialogue, narration, names, or any commentary about the request.`;
                 ? 'e.g. "Marketplace at dusk, political intrigue, the user arrives in the capital as a stranger…"'
                 : 'e.g. "Rainy night, enemies to lovers, first meeting after a long absence…"';
             hintInput.rows = 3;
-            hintInput.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;resize:vertical;font-family:inherit;';
+            hintInput.style.cssText = 'width:100%;background-color:var(--surface-2);color:var(--text);border:1px solid var(--line-2);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;resize:vertical;font-family:inherit;';
             modal.appendChild(hintInput);
 
             const modelLabel = document.createElement('label');
             modelLabel.textContent = 'AI Model:';
-            modelLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
+            modelLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:var(--text-2);';
             modal.appendChild(modelLabel);
 
             const modelDropdown = document.createElement('select');
-            modelDropdown.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;';
+            modelDropdown.style.cssText = 'width:100%;background-color:var(--surface-2);color:var(--text);border:1px solid var(--line-2);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;';
             const models = appSettings.availableModels || [];
             const currentModelId = modelSelect?.value || defaultSettings.model;
             if (models.length === 0) {
@@ -16343,7 +17057,7 @@ Title: <scenario title>
             modal.appendChild(h3);
 
             const p = document.createElement('p');
-            p.style.cssText = 'margin:0 0 12px;font-size:0.9em;color:#ccc;line-height:1.5;';
+            p.style.cssText = 'margin:0 0 12px;font-size:0.9em;color:var(--text-2);line-height:1.5;';
             p.textContent = isWorld
                 ? 'Describe the world you want to create. The AI will generate a complete world card — name, setting description, lore, narrator instructions, and tags.'
                 : 'Describe the character you want to create. The AI will generate a complete character card — name, description, tags, and AI instructions.';
@@ -16351,7 +17065,7 @@ Title: <scenario title>
 
             if (isEditing) {
                 const warn = document.createElement('p');
-                warn.style.cssText = 'margin:0 0 12px;font-size:0.85em;color:#ffaa44;background:rgba(255,150,50,0.08);padding:8px 10px;border-radius:6px;border:1px solid rgba(255,150,50,0.25);';
+                warn.style.cssText = 'margin:0 0 12px;font-size:0.85em;color:var(--warn);background:rgba(255,150,50,0.08);padding:8px 10px;border-radius:6px;border:1px solid rgba(255,150,50,0.25);';
                 warn.textContent = isWorld
                     ? '⚠️ You are editing an existing world. All text fields (description, lore, tags, instructions) will be OVERWRITTEN with newly generated content. Images are kept. This cannot be undone automatically.'
                     : '⚠️ You are editing an existing character. All text fields (description, tags, instructions, names) will be OVERWRITTEN with newly generated content. Images are kept. This cannot be undone automatically.';
@@ -16360,7 +17074,7 @@ Title: <scenario title>
 
             const descLabel = document.createElement('label');
             descLabel.textContent = isWorld ? 'World concept (optional):' : 'Character concept (optional):';
-            descLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
+            descLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:var(--text-2);';
             modal.appendChild(descLabel);
 
             const descInput = document.createElement('textarea');
@@ -16368,22 +17082,22 @@ Title: <scenario title>
                 ? 'e.g. "A grimdark post-apocalyptic steampunk empire run by immortal machine-gods."\n\nor paste a lore wiki URL below.'
                 : 'e.g. "A sarcastic tsundere vampire knight from medieval Japan who loves poetry."\n\nor: "Makima, your possessive mother." (with fandom wiki url)';
             descInput.rows = 4;
-            descInput.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;resize:vertical;font-family:inherit;';
+            descInput.style.cssText = 'width:100%;background-color:var(--surface-2);color:var(--text);border:1px solid var(--line-2);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;resize:vertical;font-family:inherit;';
             modal.appendChild(descInput);
 
             const urlLabel = document.createElement('label');
             urlLabel.textContent = 'Reference URL (optional):';
-            urlLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
+            urlLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:var(--text-2);';
             modal.appendChild(urlLabel);
 
             const urlInput = document.createElement('input');
             urlInput.type = 'url';
             urlInput.placeholder = 'https://onepiece.fandom.com/wiki/Roronoa_Zoro';
-            urlInput.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:4px;box-sizing:border-box;';
+            urlInput.style.cssText = 'width:100%;background-color:var(--surface-2);color:var(--text);border:1px solid var(--line-2);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:4px;box-sizing:border-box;';
             modal.appendChild(urlInput);
 
             const urlNote = document.createElement('p');
-            urlNote.style.cssText = 'margin:0 0 14px;font-size:0.78em;color:#777;line-height:1.4;';
+            urlNote.style.cssText = 'margin:0 0 14px;font-size:0.78em;color:var(--text-3);line-height:1.4;';
             urlNote.textContent = isWorld
                 ? 'Paste a world wiki or lore page. The AI will read its content and use it as reference for the world card.'
                 : 'Paste a character wiki or profile page. The AI will read its content and use it as reference for the character card.';
@@ -16391,11 +17105,11 @@ Title: <scenario title>
 
             const modelLabel = document.createElement('label');
             modelLabel.textContent = 'AI Model:';
-            modelLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:#bbb;';
+            modelLabel.style.cssText = 'display:block;margin:0 0 5px;font-size:0.85em;color:var(--text-2);';
             modal.appendChild(modelLabel);
 
             const modelDropdown = document.createElement('select');
-            modelDropdown.style.cssText = 'width:100%;background:#2a2a3a;color:#fff;border:1px solid rgba(255,255,255,0.15);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;';
+            modelDropdown.style.cssText = 'width:100%;background-color:var(--surface-2);color:var(--text);border:1px solid var(--line-2);border-radius:6px;padding:7px 8px;font-size:0.88em;margin-bottom:14px;box-sizing:border-box;';
             const models = appSettings.availableModels || [];
             const currentModelId = modelSelect?.value || defaultSettings.model;
             if (models.length === 0) {
@@ -16629,10 +17343,6 @@ Output ONLY the raw JSON object. No markdown fences, no commentary.`;
         characterSearchTimer = setTimeout(() => renderCharacterList(searchInput.value.trim()), 120);
     };
     searchInput.addEventListener('input', scheduleCharacterListRender);
-
-document.getElementById('tag-search-input').addEventListener('input', scheduleCharacterListRender);
-
-
 
 appSettingsBtn.addEventListener('click', () => {
     loadAppSettingsFromDB();
@@ -17046,11 +17756,16 @@ document.getElementById('scenario-category-tabs').addEventListener('click', (eve
     if (tab && tab.dataset.category !== scenarioSelectionCategory) renderScenarioSelection(tab.dataset.category);
 });
 
-// A game chat gets the rules - with this game's secrets already drawn - as its
-// memories, and the character opens it straight away in their own voice.
+// A game chat gets the rules as its memories, with this game's secrets drawn and
+// kept apart, and the character opens it straight away in their own voice.
+// The host's name is written in here: in a group chat {{char}} would become
+// whoever is replying, and the game would change hands.
 async function startGameChat(game) {
-    const memories = `${GAME_RULES_INTRO}\n\n${game.rules()}`;
-    await createNewChat(null, `${game.icon} ${game.name}`, null, { memories }, game.id);
+    const character = characters[currentCharacterId];
+    const host = character.type === 'world' ? 'the narrator' : (character.chatName || character.name);
+    const memories = applyCharPlaceholder(`${GAME_RULES_INTRO}\n\n${game.rules}`, host);
+    const secret = game.secret ? applyCharPlaceholder(game.secret(), host) : '';
+    await createNewChat(null, `${game.icon} ${game.name}`, null, { memories }, game.id, secret);
     await runChatTurn(() => handleChatSubmit('dialog', { autoTurn: true }));
 }
 
@@ -17159,7 +17874,9 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
     function openCardConverter() {
         const url = CARD_CONVERTER_URL
             + '#ccc-import-from=' + encodeURIComponent(location.origin)
-            + '&ccc-import-token=' + encodeURIComponent(converterToken());
+            + '&ccc-import-token=' + encodeURIComponent(converterToken())
+            // A copy on another address does not share its design setting with that page.
+            + (CARD_CONVERTER_URL.startsWith(location.origin) ? '' : `&ccc-design=${isBrightDesign() ? 'light' : 'dark'}`);
         converterWin = window.open(url, 'rcc-card-converter');
         if (converterWin) {
             converterWin.focus();
@@ -17321,6 +18038,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
     addSettingListener(replyOptionsToggle, 'replyOptionsEnabled', 'change');
     addSettingListener(blurSlider, 'blur');
     addSettingListener(avatarSizeSlider, 'avatarSize');
+    addSettingListener(chatWidthSlider, 'chatWidth');
     addSettingListener(modelSelect, 'model', 'change');
     if (suggestionModelSelect) addSettingListener(suggestionModelSelect, 'suggestionModelId', 'change');
 
@@ -17367,7 +18085,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
     resetSettingsBtn.addEventListener('click', async () => {
         if (await showCustomConfirm("Do you really want to reset all settings to the default values?", true)) {
             await Promise.all(
-                Object.entries(defaultSettings).map(([key, value]) => saveSettingToDB(key, value))
+                [false, true].flatMap(bright => Object.keys(defaultSettings).map(key => saveSettingToDB(key, settingDefault(key, bright), bright)))
             );
             await loadAndApplySettingsFromDB();
             enforceResponsiveSettingLimits();
@@ -17528,7 +18246,7 @@ cancelScenarioSelectionBtn.addEventListener('click', () => {
             // the old one no longer fit. They are dropped rather than reordered
             // right away: focusing the message box asks for a fitting pair, and
             // browsing variants should not cost a request per click.
-            if (messageId === chat.history[chat.history.length - 1]?.id) cancelReplyOptions();
+            if (messageId === chat.history[chat.history.length - 1]?.id) { cancelReplyOptions(); restoreReplyOptions(chat); }
         }
     }
     });
@@ -17722,18 +18440,95 @@ editorTextareasToResize.forEach(id => {
     function formatUsd(value) {
         const amount = Number(value) || 0;
         if (amount === 0) return '$0.00';
-        if (amount < 0.01) return `$${amount.toFixed(4)}`;
-        return `$${amount.toFixed(2)}`;
+        if (amount < 0.0001) return '<$0.0001';
+        return `$${amount.toFixed(amount < 0.1 ? 4 : 2)}`;
     }
 
     // OpenRouter reports the price of every request in the `usage` object at
-    // the end of its answer. Other providers send no cost, and add nothing.
-    function recordUsageCost(usage, chat) {
-        const cost = Number(usage?.cost);
-        if (!Number.isFinite(cost) || cost <= 0) return;
-        sessionCostUsd += cost;
-        if (chat) chat.costUsd = (Number(chat.costUsd) || 0) + cost;
+    // the end of its answer. With the user's own provider key, `cost` is only
+    // OpenRouter's fee and the provider's price stands beside it. Other
+    // providers send no cost, and add nothing.
+    function usageCostUsd(usage) {
+        const cost = Number(usage?.cost) || 0;
+        const upstream = usage?.is_byok === true ? Number(usage.cost_details?.upstream_inference_cost) || 0 : 0;
+        return Math.max(0, cost + upstream);
+    }
+
+    // What each request has been billed so far, keyed by its messages array, so
+    // a provider that repeats its running total is not counted twice.
+    const billedRequests = new WeakMap();
+
+    // `request` is the messages array that was sent. `modelId` is given for
+    // chat replies only: their token counts are kept to correct the estimate.
+    function recordUsageCost(usage, chat, { request = null, modelId = null } = {}) {
+        const total = usageCostUsd(usage);
+        const cost = total - ((request && billedRequests.get(request)) || 0);
+        if (request) billedRequests.set(request, total);
+        if (chat && request && modelId) rememberTokenUsage(usage, chat, request, modelId);
+        if (cost > 0) {
+            sessionCostUsd += cost;
+            if (chat) {
+                chat.costUsd = (Number(chat.costUsd) || 0) + cost;
+                // A chat reply saves the chat itself when it is finished.
+                if (!modelId) saveChatSoon(chat);
+            }
+        }
         updateTokenCount();
+    }
+
+    function rememberTokenUsage(usage, chat, request, modelId) {
+        const prompt = Number(usage.prompt_tokens) || 0;
+        if (!prompt) return;
+        const estimate = estimateRequestTokens(request);
+        chat.lastUsage = { model: modelId, prompt, completion: Number(usage.completion_tokens) || 0 };
+        // Pictures are counted differently by every model, and a very short
+        // request says little: neither is a measure for the text.
+        if (!estimate.images && estimate.text > 200) {
+            chat.lastUsage.scale = Math.min(3, Math.max(0.4, prompt / estimate.text));
+        }
+    }
+
+    // The helpers around a chat (suggestions, summaries, pictures, atmosphere)
+    // are billed after the reply was saved, so their cost needs its own save.
+    const chatSaveTimers = new WeakMap();
+    function saveChatSoon(chat) {
+        clearTimeout(chatSaveTimers.get(chat));
+        chatSaveTimers.set(chat, setTimeout(() => {
+            if (chatTurnInProgress) { saveChatSoon(chat); return; }
+            const owner = Object.values(characters).find(c => c?.chats?.[chat.id] === chat);
+            if (owner) saveSingleCharacterToDB(owner).catch(reportSaveError);
+        }, 1500));
+    }
+
+    // A reply that is stopped never reaches the line with its price, but what
+    // was written until then is billed. OpenRouter is asked for it afterwards.
+    function watchForStop(response, request, { url, apiKey, signal, chat }) {
+        const id = response.headers?.get?.('x-generation-id');
+        if (!id || !signal || !/^https:\/\/openrouter\.ai\//i.test(url || '')) return;
+        signal.addEventListener('abort', () => {
+            if (!billedRequests.has(request)) lookUpStoppedCost(id, request, apiKey, chat);
+        }, { once: true });
+    }
+
+    async function lookUpStoppedCost(id, request, apiKey, chat) {
+        // The bill is there a few seconds after the request has ended.
+        for (const wait of [2000, 5000, 15000]) {
+            await new Promise(resolve => setTimeout(resolve, wait));
+            if (billedRequests.has(request)) return;
+            try {
+                const response = await fetch(`https://openrouter.ai/api/v1/generation?id=${encodeURIComponent(id)}`, {
+                    headers: { Authorization: 'Bearer ' + (apiKey || '') }
+                });
+                if (!response.ok) continue;
+                const { data } = await response.json();
+                recordUsageCost({
+                    cost: data.total_cost,
+                    is_byok: data.is_byok,
+                    cost_details: { upstream_inference_cost: data.upstream_inference_cost }
+                }, chat, { request });
+                return;
+            } catch (_) {}
+        }
     }
 
     // ── Message menu ──
@@ -18188,7 +18983,9 @@ editorTextareasToResize.forEach(id => {
                 participants: [...participants],
                 activePersonaId: chat.activePersonaId && personas[chat.activePersonaId] ? chat.activePersonaId : getDefaultPersonaForCharacter(owner),
                 mood: normalizeMood(chat.mood),
-                summarizedUpToId: idMap.get(chat.summarizedUpToId)
+                summarizedUpToId: idMap.get(chat.summarizedUpToId),
+                costUsd: undefined,
+                lastUsage: undefined
             };
         }
 
@@ -18375,6 +19172,8 @@ editorTextareasToResize.forEach(id => {
             milestones: Array.isArray(chat.milestones) ? [...chat.milestones] : undefined,
             summarizedUpToId: history.some(m => m.id === chat.summarizedUpToId) ? chat.summarizedUpToId : history[history.length - 1]?.id,
             sceneEffect: chat.sceneEffect,
+            ...(chat.game ? { game: chat.game } : {}),
+            ...(chat.gameSecret ? { gameSecret: chat.gameSecret } : {}),
             branchedFrom: { chatId: chat.id, messageId }
         };
         await saveSingleCharacterToDB(character);
@@ -18493,18 +19292,23 @@ editorTextareasToResize.forEach(id => {
             case 'stats': openChatStats(); break;
             case 'copy-chat': copyWholeChat(currentCharacterId, currentChatId); break;
             case 'autoplay': if (autoPlayState.running) stopAutoPlay(); else startAutoPlay(); break;
-            case 'dice': rollDiceFromMenu(); break;
+            case 'dice': rollDiceNow(); break;
             case 'shortcuts': openShortcuts(); break;
         }
     });
 
-    function rollDiceFromMenu() {
+    document.getElementById('dice-btn')?.addEventListener('click', rollDiceNow);
+    ['pointerenter', 'focus'].forEach(type => document.getElementById('dice-btn')?.addEventListener(type, warmDiceRoll));
+    chatMenuBtn?.addEventListener('click', warmDiceRoll);
+    messageInput.addEventListener('input', () => { if (messageInput.value.startsWith('/')) warmDiceRoll(); });
+
+    function rollDiceNow() {
         if (diceRollShowing) return;
         if (chatTurnInProgress || currentStreamController || autoPlayState.running) {
             showChatToast('🎲 Wait until the reply is finished, then roll.');
             return;
         }
-        runChatTurn(() => handleChatSubmit('dialog', { diceOnly: true }));
+        runChatTurn(() => handleChatSubmit('dialog', { withDice: true }));
     }
 
     // ── Search ──
@@ -19114,8 +19918,8 @@ editorTextareasToResize.forEach(id => {
         const moods = Object.keys(CCC_MOOD_DEFINITIONS);
         const system = `You set the ambience of a roleplay chat from its latest scene. Choose:
 - "effect": exactly one of ${effects.join(', ')}. Pick what the scene's place and moment suggest: rain in a storm, snow in winter, fireflies on a summer night, sparks near fire or battle, darkness for dread, fog for mystery, sakura for spring romance. Use "none" when nothing fits, such as an ordinary indoor conversation.
-- "mood": exactly one of ${moods.join(', ')}, or "none". It is the current emotional state of ${subject}.
-Reply with JSON only, for example {"effect":"rain","mood":"Sad"}.`;
+- "mood": exactly one of ${moods.join(', ')}, or "none". Pick ${character.type === 'world' ? 'the feeling of the scene at its end' : `how ${subject} feels at the end of the scene`}. Use "none" when no feeling clearly stands out.
+Reply with JSON only, in this form: {"effect":"rain","mood":"Sad"} or {"effect":"none","mood":"none"}.`;
         try {
             const raw = await callAISimple(
                 system,
@@ -19884,7 +20688,7 @@ const tutorialTours = {
                 targetId: 'export-btn',
                 position: 'bottom',
                 title: 'Your data lives in your browser',
-                text: 'Nothing is stored on a server, so exporting your characters and chats is your backup! Even if you delete your data here, you can always re-upload your backup with "Import Data".',
+                text: 'Nothing is stored on a server, so exporting your characters and chats is your backup! Even if you delete your data here, you can always re-upload your backup with "Import".',
             },
             {
                 targetId: 'help-btn',
@@ -19928,13 +20732,13 @@ const tutorialTours = {
                 targetId: 'chat-form',
                 position: 'top',
                 title: 'Type your message here',
-                text: '"Character" sends your message and gets an AI reply. "Narrator" moves the story along instead. Try both!',
+                text: '"Character" sends your message and gets an AI reply. "Narrator" moves the story along instead. With the dice, luck decides how it goes.',
             },
             {
                 targetId: 'settings-container',
                 position: 'bottom',
                 title: 'Your chat control panel',
-                text: 'This row is per-chat: the ⋯ menu (search, bookmarks, stats, dice and more), mood, ambient effects, music, memories and story plan, group chat, and your persona.',
+                text: 'This row is per-chat: the ⋯ menu (search, bookmarks, stats and more), mood, ambient effects, music, memories and story plan, group chat, and your persona.',
             },
             {
                 targetId: 'settings-btn',
@@ -20237,3 +21041,285 @@ window.addEventListener('scroll', () => {
 }
 
 });
+
+/* ===========================================================================
+ * INTERFACE
+ * ===========================================================================
+ * What the design does on the page itself, apart from the app's logic: one set
+ * of line icons, the menu of a chat row, folded model entries, the bright / dark
+ * switch, and closing dialogs with Esc or a click beside them.
+ *
+ * It stands outside the DOMContentLoaded block above and therefore runs before
+ * it, on the bare markup. Whatever the app draws later is picked up by the
+ * observer at the end.
+ *
+ * Icons: write the emoji, here and in index.html. It becomes the line icon that
+ * MAP names. Texts of the user and the AI, and everything else in KEEP, stay as
+ * they are.
+ * ======================================================================== */
+(() => {
+    'use strict';
+    const $ = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+    const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+    /* ================= One line-icon set (Lucide style) ================= */
+    const P = {
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
+        compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+        mask: '<path d="M2 12a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V7h-5a8 8 0 0 0-5 2 8 8 0 0 0-5-2H2Z"/><path d="M6 11c1.5 0 3 .5 3 2-2 0-3 0-3-2ZM18 11c-1.5 0-3 .5-3 2 2 0 3 0 3-2Z"/>',
+        star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.200 9.500l6.100-.9z"/>',
+        starFill: '<path fill="currentColor" d="m12 3 2.700 5.600 6.100.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z"/>',
+        upload: '<path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M12 15V4M7.500 8.500 12 4l4.500 4.500"/>',
+        download: '<path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M12 4v11M7.500 10.500 12 15l4.500-4.500"/>',
+        settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+        folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+        dice: '<rect x="4" y="4" width="16" height="16" rx="3.500"/><path stroke-width="2.600" d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01"/>',
+        trash: '<path d="M4 6.500h16M9 6.500V4.500a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 6.500l.8 12.600a2 2 0 0 0 2 1.900h6.400a2 2 0 0 0 2-1.900L18 6.500M10 11v5.500M14 11v5.500"/>',
+        archive: '<rect x="3" y="4" width="18" height="5" rx="1.500"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>',
+        help: '<circle cx="12" cy="12" r="9"/><path d="M9.300 9.300a2.800 2.800 0 0 1 5.400.9c0 1.900-2.700 2.300-2.700 3.900M12 17.200h.01"/>',
+        lock: '<rect x="5" y="11" width="14" height="9.500" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/>',
+        phone: '<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M11 18.500h2"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500a7.500 7.500 0 0 1 15 0"/>',
+        users: '<circle cx="9" cy="8" r="3.600"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 4.700a3.600 3.600 0 0 1 0 6.600M18 14.200a6.500 6.500 0 0 1 3.500 5.800"/>',
+        clipboard: '<rect x="5" y="4.500" width="14" height="16.500" rx="2"/><path d="M9 4.500V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/>',
+        info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.700h.01"/>',
+        chart: '<path d="M5 20v-7M12 20V4M19 20v-10"/>',
+        play: '<path fill="currentColor" d="M8 5.200v13.600l11-6.800z"/>',
+        pause: '<path stroke-width="3" d="M9 6v12M15 6v12"/>',
+        stop: '<rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor"/>',
+        prev: '<path fill="currentColor" d="M18 6v12l-9-6z"/><path d="M6 6v12"/>',
+        next: '<path fill="currentColor" d="M6 6v12l9-6z"/><path d="M18 6v12"/>',
+        shuffle: '<path d="M3 7h3.500c4 0 6 10 10 10H21M3 17h3.500c1.500 0 2.700-1.300 3.700-3M13.800 10c1-1.700 2.200-3 3.700-3H21M18.500 4.500 21 7l-2.500 2.500M18.500 14.500 21 17l-2.500 2.500"/>',
+        repeat: '<path d="m17 3 3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/>',
+        repeat1: '<path d="m17 3 3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4M11 10.500l1.200-.8V14.500"/>',
+        volume: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
+        volumeLow: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6"/>',
+        mute: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>',
+        swap: '<path d="M4 8h15M15.500 4.500 19 8l-3.500 3.500M20 16H5M8.500 12.500 5 16l3.500 3.500"/>',
+        keyboard: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><path d="M6.500 10h.01M10 10h.01M14 10h.01M17.500 10h.01M8 14h8"/>',
+        smile: '<circle cx="12" cy="12" r="9"/><path d="M8.300 14.200a4.500 4.500 0 0 0 7.400 0M9 9.500h.01M15 9.500h.01"/>',
+        sparkles: '<path d="M11 4.500 12.700 9.800 18 11.500l-5.300 1.700L11 18.500l-1.700-5.300L4 11.500l5.300-1.700zM18.500 3.500v4M16.500 5.500h4M18.500 16.500v3M17 18h3"/>',
+        music: '<circle cx="7" cy="17.500" r="2.800"/><circle cx="17" cy="15.500" r="2.800"/><path d="M9.800 17.500V6l10-2v11.500"/>',
+        brain: '<path d="M9.500 2.500A2.500 2.500 0 0 1 12 5v14.500a2.500 2.500 0 0 1-5 .4 2.500 2.500 0 0 1-2.900-3 3 3 0 0 1-.3-5.600 2.500 2.500 0 0 1 1.300-4.200 2.500 2.500 0 0 1 2-3 2.500 2.500 0 0 1 2.400-1.600zM14.500 2.500A2.500 2.500 0 0 0 12 5v14.500a2.500 2.500 0 0 0 5 .4 2.500 2.500 0 0 0 2.900-3 3 3 0 0 0 .3-5.600 2.500 2.500 0 0 0-1.300-4.200 2.500 2.500 0 0 0-2-3 2.500 2.500 0 0 0-2.400-1.600z"/>',
+        palette: '<path d="M12 3a9 9 0 0 0 0 18c1.200 0 1.900-.9 1.900-1.900 0-1.300-1-1.600-1-2.600 0-.9.700-1.500 1.700-1.500H17a4 4 0 0 0 4-4c0-4.500-4-8-9-8zM7.500 11.500h.01M10 7.500h.01M15 7.800h.01"/>',
+        message: '<path d="M20.500 11.500a8 8 0 0 1-11.800 7L4 20l1.500-4.500a8 8 0 1 1 15-4z"/>',
+        book: '<path d="M12 6.500C10 5 7.500 4.500 3.500 4.500v14c4 0 6.500.5 8.500 2 2-1.500 4.500-2 8.500-2v-14c-4 0-6.500.5-8.500 2zM12 6.500v14"/>',
+        globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.500 3.700 5.500 3.700 9s-1.200 6.500-3.700 9c-2.500-2.500-3.700-5.500-3.700-9S9.500 5.500 12 3z"/>',
+        film: '<rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M7.500 4.500v15M16.500 4.500v15M3 9.500h4.500M3 14.500h4.500M16.500 9.500H21M16.500 14.500H21"/>',
+        scroll: '<rect x="5" y="3.500" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h3.500"/>',
+        x: '<path d="M6 6l12 12M18 6 6 18"/>',
+        snow: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.800 4.500 12 6.500l2.200-2M9.800 19.500l2.200-2 2.200 2"/>',
+        rain: '<path d="M6.500 14.500a4 4 0 0 1 .3-8 5.500 5.500 0 0 1 10.500 1.300 3.500 3.500 0 0 1 .2 6.700M8.500 17l-1 3M12.500 17l-1 3M16.500 17l-1 3"/>',
+        fog: '<path d="M6.500 12a4 4 0 0 1 .3-7 5.500 5.500 0 0 1 10.500 1.300A3.500 3.500 0 0 1 18 12M4 16h16M7 20h10"/>',
+        steam: '<path d="M8 20c-2-3 2-5 0-8s1-4 1-6M15 20c-2-3 2-5 0-8s1-4 1-6"/>',
+        moon: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>',
+        aurora: '<path d="M3 17c3-7 5-7 7-3s4 3 5-1 3-6 6-6M3 21c4-4 6-3 8-1s6 1 10-6"/>',
+        flame: '<path d="M12 21a6.500 6.500 0 0 0 6.500-6.500c0-4.500-4-6-4.500-11-3 1.500-5 4.500-4.500 8-1.200-.5-1.800-1.500-2-2.700-1.200 1.400-2 3.300-2 5.700A6.500 6.500 0 0 0 12 21z"/>',
+        firefly: '<circle cx="12" cy="12" r="2.500" fill="currentColor"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.500 6.500l1.300 1.300M16.200 16.200l1.300 1.300M17.500 6.500l-1.300 1.300M7.800 16.200l-1.300 1.300"/>',
+        leaf: '<path d="M5 19c0-9 5-14 15-14 0 10-4.500 14.500-11 14.500-2 0-3.500-1-4-2.500M5 21c1-5 4-8 9-10"/>',
+        flower: '<circle cx="12" cy="12" r="2"/><path d="M12 10c-2.500-2-2.500-6 0-7 2.500 1 2.500 5 0 7zM14 12c2-2.500 6-2.500 7 0-1 2.500-5 2.500-7 0zM12 14c2.500 2 2.500 6 0 7-2.500-1-2.500-5 0-7zM10 12c-2 2.500-6 2.500-7 0 1-2.500 5-2.500 7 0z"/>',
+        wand: '<path d="M4 20 15 9M13 7l4 4M18 3v3M16.500 4.500h3M20 13v3M18.500 14.500h3M8 4v3M6.500 5.500h3"/>',
+        eyeOff: '<path d="M10 5.300A9.500 9.500 0 0 1 21.500 12a14 14 0 0 1-2 3M6.500 7A13 13 0 0 0 2.500 12 10 10 0 0 0 16.500 17.500M10 10a3 3 0 0 0 4 4M4 4l16 16"/>',
+        eye: '<path d="M2.500 12a10 10 0 0 1 19 0 10 10 0 0 1-19 0z"/><circle cx="12" cy="12" r="3"/>',
+        branch: '<circle cx="6.500" cy="5.500" r="2.300"/><circle cx="6.500" cy="18.500" r="2.300"/><circle cx="17.500" cy="8.500" r="2.300"/><path d="M6.500 7.800v8.400M17.500 10.800c0 3.700-5 3.700-9.500 5.500"/>',
+        image: '<rect x="3.500" y="4.500" width="17" height="15" rx="2"/><circle cx="8.800" cy="9.800" r="1.500"/><path d="m4 17 5-4.500 3.500 3L16 11.500l4.500 4.500"/>',
+        mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>',
+        monitor: '<rect x="3" y="4" width="18" height="12.500" rx="2"/><path d="M8.500 20.500h7M12 16.500v4"/>',
+        pen: '<path d="M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19z"/>',
+        calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>',
+        dollar: '<path d="M12 3v18M16.500 7.500C16 6 14.500 5.200 12 5.200c-2.700 0-4.500 1.200-4.500 3.200 0 4.500 9.300 2.200 9.300 7 0 2.200-2 3.400-4.800 3.400-2.700 0-4.400-1-4.800-2.800"/>',
+        trophy: '<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H4c0 3 1 4.500 3.300 5M17 6h3c0 3-1 4.500-3.300 5M12 15v3.500M8.500 20.500h7"/>',
+        undo: '<path d="M4 9h10a5.500 5.500 0 0 1 0 11H9M8 5 4 9l4 4"/>',
+        dots: '<path stroke-width="2.800" d="M5.500 12h.01M12 12h.01M18.500 12h.01"/>',
+        chevron: '<path d="m7 10 5 5 5-5"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300 7 7M17 17l1.700 1.700M18.700 5.300 17 7M7 17l-1.700 1.700"/>',
+        refresh: '<path d="M20 11.500a8 8 0 0 0-14.300-4.300L3.500 9.500M4 12.500a8 8 0 0 0 14.300 4.300l2.200-2.300M3.500 4.500v5h5M20.500 19.500v-5h-5"/>',
+        sliders: '<path d="M5 4v7M5 15v5M12 4v3M12 11v9M19 4v9M19 17v3M3 13h4M10 9h4M17 15h4"/>'
+    };
+    const svg = (name, cls = '') => `<svg class="ui-i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
+
+    const MAP = {
+        '🤖': 'plus', '💫': 'compass', '🎭': 'mask', '⭐': 'starFill', '★': 'starFill', '⬆': 'upload', '⬇': 'download', '⚙': 'settings',
+        '🔎': 'search', '🔍': 'search', '🗂': 'folder', '📁': 'folder', '🎲': 'dice', '🗑': 'trash', '🗃': 'archive', '❓': 'help',
+        '🔒': 'lock', '📲': 'phone', '📱': 'phone', '👤': 'user', '👥': 'users', '📋': 'clipboard', 'ℹ': 'info', '📊': 'chart',
+        '▶': 'play', '⏸': 'pause', '⏹': 'stop', '⏮': 'prev', '⏭': 'next', '🔀': 'shuffle', '🔁': 'repeat', '🔂': 'repeat1',
+        '🔊': 'volume', '🔉': 'volumeLow', '🔈': 'volumeLow', '🔇': 'mute', '🔃': 'swap', '⌨': 'keyboard', '✨': 'sparkles', '🎵': 'music',
+        '🧠': 'brain', '🎨': 'palette', '💬': 'message', '📖': 'book', '🌍': 'globe', '🌐': 'globe', '🎞': 'film', '📜': 'scroll',
+        '❌': 'x', '❄': 'snow', '🌧': 'rain', '🌫': 'fog', '♨': 'steam', '🌑': 'moon', '🌌': 'aurora', '🔥': 'flame', '🟢': 'firefly',
+        '🍂': 'leaf', '🌸': 'flower', '🪄': 'wand', '🙈': 'eyeOff', '👁': 'eye', '🌿': 'branch', '🖼': 'image', '🎤': 'mic', '🖥': 'monitor',
+        '✍': 'pen', '📅': 'calendar', '💲': 'dollar', '🏆': 'trophy', '↺': 'undo', '😊': 'smile', '⟳': 'refresh', '↻': 'refresh'
+    };
+    const RE = new RegExp(`(${Object.keys(MAP).join('|')})\\uFE0F?`, 'u');
+    // What the user or the AI wrote keeps its emojis, and so do the moods.
+    const KEEP = '.main-content, .think-block-content, textarea, input, option, script, style, .mood-option, .card-name-container, .favorite-item > span, .chat-session-name, .chat-group-title, #chat-character-name, #chat-list-character-name, .scenario-option-btn, .persona-list-entry > span, .participant-option-btn > span, .reply-option-btn, .custom-alert-modal p, .chat-search-result, #token-tooltip, #dice-overlay, .dice-message, .standalone-modal-overlay, svg';
+    function iconize(node) {
+        if (node.nodeType === 3) {
+            const parent = node.parentElement;
+            if (!parent || !RE.test(node.data) || parent.closest(KEEP)) return;
+            // A chosen mood stays the coloured face, so it is clear that one is set.
+            if (parent.id === 'mood-btn' && (parent.classList.contains('active') || parent.classList.contains('mood-active'))) return;
+            const frag = document.createDocumentFragment();
+            let rest = node.data, m;
+            while ((m = rest.match(RE))) {
+                if (m.index) frag.append(rest.slice(0, m.index));
+                frag.append(el('span', 'ui-ic', svg(MAP[m[1]])).firstChild);
+                rest = rest.slice(m.index + m[0].length);
+            }
+            if (rest.trim()) {
+                const label = rest.replace(/^\s*\+\s*/, ' ');
+                frag.append(label);
+            }
+            node.replaceWith(frag);
+        } else if (node.nodeType === 1 && !node.closest(KEEP)) {
+            const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), list = [];
+            while (w.nextNode()) if (RE.test(w.currentNode.data)) list.push(w.currentNode);
+            list.forEach(iconize);
+        }
+    }
+    function cleanPlaceholders(root) {
+        $$('input[placeholder]', root).forEach(i => {
+            if (/^(🔎|🔍)/u.test(i.placeholder)) { i.placeholder = i.placeholder.replace(/^(🔎|🔍)\s*/u, ''); i.classList.add('ui-has-search'); }
+        });
+        // The app rewrites this one while searching (this chat, all chats, bookmarks).
+        const chatSearch = $('#chat-search-input');
+        if (chatSearch && !chatSearch.uiWatched) {
+            chatSearch.uiWatched = true;
+            new MutationObserver(() => cleanPlaceholders(chatSearch.parentElement)).observe(chatSearch, { attributes: true, attributeFilter: ['placeholder'] });
+        }
+    }
+
+    /* ================= Chat rows: one quiet menu instead of four buttons ================= */
+    function addRowMenu(actions) {
+        if (actions.previousElementSibling?.classList.contains('ui-row-menu')) return;
+        const btn = el('button', 'ui-row-menu', svg('dots'));
+        btn.type = 'button'; btn.title = 'More'; btn.setAttribute('aria-label', 'Chat actions');
+        actions.before(btn);
+        if (!actions.showPopover) return;
+        actions.popover = 'auto';
+        let openAtPress = false;
+        btn.addEventListener('pointerdown', () => { openAtPress = actions.matches(':popover-open'); });
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            if (openAtPress) { openAtPress = false; return; }
+            actions.showPopover();
+            const r = btn.getBoundingClientRect(), h = actions.offsetHeight, w = actions.offsetWidth;
+            actions.style.top = (r.bottom + h + 12 > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+            actions.style.left = Math.max(8, r.right - w) + 'px';
+        });
+        actions.addEventListener('click', () => { if (actions.matches(':popover-open')) actions.hidePopover(); }, true);
+    }
+
+    /* ================= App settings: a model is one row until opened ================= */
+    let userAddsModel = false;
+    $('#add-model-btn')?.addEventListener('click', () => { userAddsModel = true; setTimeout(() => { userAddsModel = false; }, 200); }, true);
+    function foldModel(entry) {
+        if (entry.querySelector('.ui-model-head')) return;
+        const head = el('button', 'ui-model-head'), name = $('.model-name-input', entry), id = $('.model-id-input', entry);
+        head.type = 'button';
+        const text = el('span', 'ui-model-text'), t1 = el('strong'), t2 = el('small');
+        text.append(t1, t2); head.append(text); head.insertAdjacentHTML('beforeend', svg('chevron', 'ui-chev'));
+        const sync = () => { t1.textContent = name.value || 'New model'; t2.textContent = id.value; };
+        const open = on => { entry.classList.toggle('ui-open', on); head.setAttribute('aria-expanded', on); };
+        [name, id].forEach(i => i.addEventListener('input', sync));
+        head.addEventListener('click', () => open(!entry.classList.contains('ui-open')));
+        entry.addEventListener('invalid', () => open(true), true);   // never hide a field that blocks saving
+        $('.model-content-wrapper', entry).prepend(head);
+        requestAnimationFrame(sync); sync(); open(userAddsModel);
+    }
+
+    /* ================= Phone chat header: rarely used tools are in the ⋯ menu ================= */
+    $$('#chat-menu [data-opens]').forEach(item => item.addEventListener('click', e => {
+        e.stopPropagation();
+        $('#chat-menu').classList.add('hidden'); $('#chat-menu-btn').setAttribute('aria-expanded', 'false');
+        setTimeout(() => $('#' + item.dataset.opens).click(), 0);
+    }));
+
+    /* ================= Bright / dark design ================= */
+    {
+        const root = document.documentElement, meta = $('meta[name="theme-color"]');
+        const btn = $('#ui-design-btn'), box = $('#ui-design-toggle');
+        const show = () => {
+            const bright = root.classList.contains('light');
+            btn.innerHTML = svg(bright ? 'moon' : 'sun');
+            btn.title = bright ? 'Switch to the dark design' : 'Switch to the bright design';
+            btn.setAttribute('aria-label', btn.title);
+            box.checked = bright;
+            if (meta) meta.content = bright ? '#dcdde5' : '#020610';
+        };
+        const set = bright => {
+            root.classList.toggle('light', bright);
+            try { localStorage.setItem('cccDesign', bright ? 'light' : 'dark'); } catch (_) {}
+            show();
+            window.dispatchEvent(new Event('ccc-design-change'));   // the chat colours follow
+        };
+        btn.addEventListener('click', () => set(!root.classList.contains('light')));
+        box.addEventListener('change', () => set(box.checked));
+        show();
+    }
+
+    /* ================= Esc and a click outside close dialogs ================= */
+    const shown = e => e.isConnected && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0;
+    const layers = () => $$('body [id$="-modal"], .custom-alert-overlay, .character-categories-overlay, body > div[id$="Modal"]').filter(shown);
+    const topLayer = () => layers().map((e, i) => [Number(getComputedStyle(e).zIndex) || 0, i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).pop()?.[2] || null;
+    const closer = m => $$('button', m).filter(shown).filter(b => /^(cancel|close)$/i.test(b.textContent.trim()) || /^(cancel|close)-/.test(b.id)).pop()
+        || (m.matches('.custom-alert-overlay') && $$('button', m).length === 1 ? $('button', m) : null);
+    const EDITORS = ['character-editor-modal', 'persona-editor-modal', 'app-settings-modal', 'chat-memories-modal', 'message-editor-modal'];
+    const OWN_KEYS = ['image-crop-modal', 'gallery-action-modal'];
+    const snaps = new Map();
+    const state = m => JSON.stringify([$$('input:not([type=file]):not([type=search]), textarea, select', m).map(i => i.type === 'checkbox' || i.type === 'radio' ? i.checked : i.value), $$('.editor-gallery-thumb', m).length]);
+    EDITORS.map(id => $('#' + id)).filter(Boolean).forEach(m => {
+        const take = () => { if (!m.classList.contains('hidden')) setTimeout(() => snaps.set(m, state(m)), 350); else snaps.delete(m); };
+        let was = m.classList.contains('hidden');
+        new MutationObserver(() => { const now = m.classList.contains('hidden'); if (now !== was) { was = now; take(); } }).observe(m, { attributes: true, attributeFilter: ['class'] });
+    });
+    function askDiscard(onYes) {
+        const o = el('div', 'custom-alert-overlay', '<div class="custom-alert-modal"><p>Discard your unsaved changes?</p><div class="custom-dialog-buttons"><button class="secondary-btn">Keep editing</button><button class="action-btn danger-btn">Discard</button></div></div>');
+        o.dataset.uiAsk = '1';
+        const [keep, yes] = $$('button', o);
+        keep.onclick = () => o.remove(); yes.onclick = () => { o.remove(); onYes(); };
+        document.body.append(o); keep.focus();
+    }
+    function dismiss(m) {
+        if (m.dataset.uiAsk) { m.remove(); return; }
+        const btn = closer(m); if (!btn) return;
+        if (snaps.has(m) && snaps.get(m) !== state(m)) askDiscard(() => btn.click()); else btn.click();
+    }
+    // Noted before the app's own handlers run, so one Esc never closes two layers.
+    let before = null;
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        before = $(':popover-open') || shown2('#tag-suggestions') || $('#tutorial-tooltip.tutorial-active') ? null : topLayer();
+    }, true);
+    const shown2 = s => { const e = $(s); return !!e && shown(e); };
+    window.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || !before || !shown(before) || OWN_KEYS.includes(before.id)) return;
+        dismiss(before);
+    });
+    let pressed = null;
+    document.addEventListener('pointerdown', e => { pressed = e.target; }, true);
+    window.addEventListener('click', e => {
+        const m = e.target;
+        if (m !== pressed || !(m instanceof Element) || m !== topLayer()) return;
+        // These two save on a double-click outside; a prompt may hold typed text.
+        if (['chat-memories-modal', 'message-editor-modal', ...OWN_KEYS].includes(m.id) || (m.matches('.custom-alert-overlay') && $('input, textarea', m))) return;
+        dismiss(m);
+    });
+
+    /* ================= Keep it applied to whatever the app draws later ================= */
+    function enhance(root) {
+        if (root.nodeType !== 1) return;
+        const each = (sel, fn) => { if (root.matches(sel)) fn(root); $$(sel, root).forEach(fn); };
+        each('.chat-session-actions', addRowMenu);
+        each('.model-entry', foldModel);
+        cleanPlaceholders(root);
+    }
+    iconize(document.body); enhance(document.body);
+    new MutationObserver(list => {
+        for (const m of list) {
+            if (m.type === 'characterData') { iconize(m.target); continue; }
+            m.addedNodes.forEach(n => { if (n.isConnected) { iconize(n); enhance(n); } });
+        }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+})();

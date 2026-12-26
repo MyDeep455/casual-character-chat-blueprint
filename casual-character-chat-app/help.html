@@ -8,246 +8,175 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+    // The app's bright or dark design, also when it is switched while this page is open.
+    try { if (localStorage.getItem('cccDesign') === 'light') document.documentElement.classList.add('light'); } catch (_) {}
+    addEventListener('storage', e => { if (e.key === 'cccDesign') document.documentElement.classList.toggle('light', e.newValue === 'light'); });
+    </script>
     <style>
+        /* The app's look. Dark is the default, <html class="light"> its bright design.
+           The standalone file shows this page as a panel and takes these styles along. */
+        :root {
+            --bg: #0a0c14; --panel: #141722; --field: rgba(255, 255, 255, 0.045);
+            --text: #cdd1de; --strong: #fff; --strong-2: #eceef5; --faint: #7f869a;
+            --line: rgba(255, 255, 255, 0.09); --line-2: rgba(255, 255, 255, 0.17);
+            --link: #b5a3ff; --code: #1b1f2d; --code-text: #c3b4ff;
+            --note: rgba(139, 108, 247, 0.1); --note-line: rgba(167, 139, 250, 0.28);
+            --accent: #7c5cf0; --accent-hi: #8e72f6; --ring: rgba(139, 108, 247, 0.18); --good: #4cc07a;
+            background: var(--bg);
+        }
+        :root.light {
+            color-scheme: light;
+            --bg: #dcdde4; --panel: rgba(236, 236, 241, 0.92); --field: rgba(249, 249, 252, 0.7);
+            --text: #353845; --strong: #14151b; --strong-2: #25272f; --faint: #545968;
+            --line: rgba(36, 38, 60, 0.14); --line-2: rgba(36, 38, 60, 0.24);
+            --link: #5432c0; --code: rgba(108, 75, 220, 0.1); --code-text: #4c2db4;
+            --note: rgba(108, 75, 220, 0.09); --note-line: rgba(108, 75, 220, 0.26);
+            --accent: #6c4bdc; --accent-hi: #7c5cf0; --ring: rgba(108, 75, 220, 0.16); --good: #1f7a45;
+        }
         body {
-            font-family: 'Inter', sans-serif;
-            background-color: #1e1e1e;
-            color: #d4d4d4;
-            line-height: 1.6;
-            padding: 20px 40px;
-            max-width: 900px;
+            max-width: 820px;
             margin: 0 auto;
+            padding: 32px 24px 60px;
+            box-sizing: border-box;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            line-height: 1.65;
         }
         h1, h2, h3 {
             font-family: 'Plus Jakarta Sans', sans-serif;
-            color: #9cdcfe;
-            border-bottom: 1px solid #444;
-            padding-bottom: 5px;
+            color: var(--strong);
         }
         h1 {
-            text-align: center;
-            border-bottom: 2px solid #555;
-            margin-bottom: 30px;
+            margin: 0 0 20px;
+            font-size: 30px;
+            line-height: 1.25;
+        }
+        h2 {
+            margin: 40px 0 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--line);
+            font-size: 21px;
         }
         h3 {
-            color: #4ec9b0;
-            border-bottom: none;
-            margin-top: 25px;
+            margin: 24px 0 6px;
+            color: var(--strong-2);
+            font-size: 16px;
         }
+        strong { color: var(--strong-2); }
+        a { color: var(--link); }
+        .note, blockquote {
+            padding: 16px 20px;
+            background: var(--note);
+            border: 1px solid var(--note-line);
+            border-radius: 12px;
+        }
+        .note strong { color: var(--code-text); }
+        h3 { padding-bottom: 5px; }
+        a { text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        ul { padding-left: 20px; }
+        li { margin-bottom: 10px; }
         code {
-            background-color: #333;
-            padding: 2px 5px;
-            border-radius: 3px;
+            padding: 2px 6px;
+            background: var(--code);
+            border-radius: 5px;
+            color: var(--code-text);
             font-family: Consolas, monospace;
-            color: #ce9178;
         }
-        a {
-            color: #569cd6;
-            text-decoration: none;
-        }
-        a:hover {
-            text-decoration: underline;
-        }
-        ul {
-            padding-left: 20px;
-        }
-        li {
-            margin-bottom: 10px;
-        }
-        blockquote {
-            background-color: #2a2a2a;
-            border-left: 4px solid #4ec9b0;
-            padding: 10px 15px;
-            margin: 15px 0;
-            border-radius: 4px;
-        }
-        .search-tip {
-            text-align: center;
-            color: #888;
-            margin-bottom: 30px;
-            font-style: italic;
-        }
-  
-    #feedback-form {
-        max-width: 600px;
-        margin-top: 20px;
-    }
+        blockquote { margin: 15px 0; }
+        .note { margin-bottom: 28px; line-height: 1.7; }
+        .note p { margin: 0 0 8px; }
+        .note p:last-child { margin-bottom: 0; }
 
-    #feedback-form textarea {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 11px 14px;
-        border-radius: 12px;
-        background-color: rgba(0, 0, 0, 0.3);
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        color: #e9e9e9;
-        font-family: inherit;
-        font-size: 14px;
-        line-height: 1.5;
-        resize: vertical;
-        min-height: 120px;
-        transition: all 0.15s ease;
-    }
-
-    #feedback-form textarea:focus {
-        outline: none;
-        border-color: rgba(190, 195, 205, 0.65);
-        box-shadow: 0 0 0 4px rgba(160, 165, 175, 0.35);
-    }
-    
-    #feedback-form button {
-        background-color: #4e83c9;
-        background-image: linear-gradient(180deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.03) 48%, rgba(0,0,0,0.12) 100%);
-        color: white;
-        padding: 4px 10px;
-        border-radius: 10px;
-        cursor: pointer;
-        font-size: 14px;
-        font-family: inherit;
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        margin-top: 10px;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.16);
-        transition: all 0.15s ease;
-    }
-
-    #feedback-form button:hover {
-        filter: brightness(1.12) saturate(1.1);
-        border-color: rgba(255, 255, 255, 0.35);
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.22);
-    }
-
-    #feedback-form button:active {
-        filter: brightness(0.94);
-        transform: translateY(1px);
-        box-shadow: 0 1px 2px rgba(0,0,0,0.3), inset 0 2px 4px rgba(0,0,0,0.22);
-    }
-    
-    #feedback-form button:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-        transform: translateY(0);
-    }
-
-    #search-container {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 10px;
-        width: 100%;
-        background-color: #2a2a2a;
-        border: 1px solid #444;
-        border-radius: 8px;
-        margin-bottom: 30px;
-        position: sticky;
-        top: 10px;
-        top: calc(env(safe-area-inset-top, 0px) + 10px);
-        z-index: 100;
-        backdrop-filter: blur(5px);
-        box-sizing: border-box;
-    }
-    #search-input {
-        flex-grow: 1;
-        min-width: 0;
-        padding: 8px 12px;
-        border-radius: 5px;
-        background-color: #333;
-        border: 1px solid #555;
-        color: #d4d4d4;
-        font-size: 14px;
-    }
-    #search-input:focus {
-        outline: none;
-        border-color: #569cd6;
-    }
-    #search-container button {
-        background-color: #4e83c9;
-        background-image: linear-gradient(180deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.03) 48%, rgba(0,0,0,0.12) 100%);
-        color: white;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        padding: 6px;
-        border-radius: 7px;
-        cursor: pointer;
-        font-size: 14px;
-        min-width: 36px;
-        height: 36px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.14);
-        transition: filter 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
-    }
-    #search-container button:hover:not(:disabled) {
-        filter: brightness(1.12) saturate(1.1);
-        border-color: rgba(255, 255, 255, 0.35);
-        transform: translateY(-1px);
-        box-shadow: 0 3px 9px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.2);
-    }
-    #search-container button:active:not(:disabled) {
-        filter: brightness(0.94);
-        transform: translateY(1px);
-        box-shadow: 0 1px 2px rgba(0,0,0,0.3);
-    }
-    #search-container button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-    #search-counter {
-        font-size: 14px;
-        color: #aaa;
-        padding: 0 6px;
-        text-align: center;
-        white-space: nowrap;
-    }
-    mark.highlight {
-        background-color: #f9ff70;
-        color: #000;
-        padding: 1px 2px;
-        border-radius: 2px;
-        scroll-margin-top: 96px;
-    }
-    @media (max-width: 600px) {
-        body {
-            padding: 16px;
-        }
-
-        #search-container {
-            gap: 6px;
-            padding: 8px 12px;
-            top: calc(env(safe-area-inset-top, 0px) + 8px);
-        }
-
-        #search-input {
-            padding: 6px 10px;
+        /* Fields and buttons */
+        input, textarea {
+            box-sizing: border-box;
+            min-height: 40px;
+            background: var(--field);
+            border: 1px solid var(--line-2);
+            border-radius: 8px;
+            color: var(--strong-2);
+            font-family: inherit;
             font-size: 14px;
         }
-
-        #search-container button {
-            height: 32px;
-            min-width: 32px;
-            padding: 4px;
+        input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent-hi);
+            box-shadow: 0 0 0 3px var(--ring);
         }
+        button {
+            min-width: 38px;
+            min-height: 38px;
+            padding: 0 14px;
+            background: var(--accent);
+            border: 0;
+            border-radius: 8px;
+            color: #fff;
+            font: 600 14px 'Inter', sans-serif;
+            cursor: pointer;
+        }
+        button:hover:not(:disabled) { background: var(--accent-hi); }
+        button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
 
+        #feedback-form { max-width: 600px; margin-top: 20px; }
+        #feedback-form input { width: 100%; margin-bottom: 12px; padding: 10px; }
+        #feedback-form textarea { width: 100%; min-height: 120px; padding: 11px 14px; line-height: 1.5; resize: vertical; }
+        #feedback-form button { margin-top: 10px; }
+        #feedback-success-message { color: var(--good); }
+
+        /* Find on this page */
+        #search-container {
+            position: sticky;
+            top: 10px;
+            top: calc(env(safe-area-inset-top, 0px) + 10px);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            margin-bottom: 30px;
+            padding: 8px 10px;
+            box-sizing: border-box;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            backdrop-filter: blur(5px);
+        }
+        #search-input { flex-grow: 1; min-width: 0; padding: 8px 12px; }
         #search-counter {
-            font-size: 12px;
-            padding: 0 4px;
+            padding: 0 6px;
+            color: var(--faint);
+            font-size: 14px;
+            text-align: center;
+            white-space: nowrap;
         }
-    }
-    mark.current-match {
-        background-color: #ff9800;
-        outline: 1px solid #fff;
-    }
-</style>
-
+        mark.highlight {
+            padding: 1px 2px;
+            background-color: #f9ff70;
+            border-radius: 2px;
+            color: #000;
+            scroll-margin-top: 96px;
+        }
+        mark.current-match { background-color: #ff9800; outline: 1px solid #fff; }
+        @media (max-width: 600px) {
+            #search-container { gap: 6px; padding: 8px 12px; top: calc(env(safe-area-inset-top, 0px) + 8px); }
+            #search-input { padding: 6px 10px; }
+            #search-counter { padding: 0 4px; font-size: 12px; }
+        }
+    </style>
 </head>
 <body>
     <h1>Casual Character Chat - Help & Guide</h1>
 
-    <div style="background-color: #1e2d3a; border-left: 4px solid #569cd6; padding: 14px 20px; border-radius: 6px; margin-bottom: 28px; line-height: 1.7;">
-        <p style="margin: 0 0 8px 0;">
-            <strong style="color: #9cdcfe;">A free tool for everyone — by choice, not by accident.</strong>
+    <div class="note">
+        <p>
+            <strong>A free tool for everyone — by choice, not by accident.</strong>
         </p>
-        <p style="margin: 0; color: #b5b5b5;">
+        <p>
             This app was created as a voluntary passion project with one goal: to give everyone access to a private, uncensored, and independent AI companion experience — completely free of charge, forever. No subscriptions, no accounts, no data collection. Everything runs locally in your browser, so your conversations truly belong to you.
             <br><br>
             It is offered in this spirit and must stay that way. You're welcome to use it, adapt it for your own private needs, and share the original with others. All that's asked is that you don't redistribute modified versions publicly or use it commercially — so that everyone can always benefit from it equally.
@@ -274,15 +203,14 @@
     <label for="feedback-email" style="display:block; margin-bottom:4px; font-weight:bold;">
         Your email <span style="font-weight:normal;">(optional — only needed if you want a reply)</span>
     </label>
-    <input type="email" id="feedback-email" name="email" placeholder="you@example.com"
-        style="width:100%; background:#2a2a2a; color:#d4d4d4; border:1px solid #444; border-radius:6px; padding:10px; font-size:14px; box-sizing:border-box; margin-bottom:12px;">
+    <input type="email" id="feedback-email" name="email" placeholder="you@example.com">
     <label for="feedback-text" style="display:block; margin-bottom:4px; font-weight:bold;">Your message</label>
-    <textarea id="feedback-text" name="feedback" rows="5" style="width: 100%;"></textarea>
+    <textarea id="feedback-text" name="feedback" rows="5"></textarea>
 
   <button type="submit">Send Feedback</button>
 </form>
 
-<p id="feedback-success-message" style="display: none; color: #28a745;">
+<p id="feedback-success-message" style="display: none;">
   Thanks! Your feedback has been sent successfully.
 </p>
 
@@ -321,25 +249,22 @@ No one else, including the developer, can access your characters or conversation
     </p>
 
     <h3>The Top Bar (Header)</h3>
-    <p>The header provides access to the app's main functions:</p>
+    <p>The header provides access to the app's main functions. It stays in place while you scroll through your characters:</p>
     <ul>
-        <li><strong>🤖 + Create Character:</strong> Click this to open the Character Editor and start building a new AI character from scratch.</li>
-        <li><strong>🎭 Manage Personas:</strong> This opens a panel where you can create and manage your different user profiles, or "Personas". A Persona defines who <em>you</em> are in a chat.</li>
-        <li><strong>⚙️ Global App Settings:</strong> Here you have to enter your personal (global) API key at the top of the section. It is recommended to use an OpenRouter API as your provider, but you can also enter API keys from other providers for specific models and manage the list of available AI models here. As long as you enter the correct provider URL and provider-specific model-ID, any provider will work.</li>        
-        <li><strong>⬆️ Import / ⬇️ Export:</strong> These buttons allow you to save your entire collection of characters and personas into a single <code>.json</code> file for backup. All AI models and global model prompts are included in the backup. You can use the Import button to load all your data back into the app on any computer. ALSO: You can import any Character Cards from other online platforms, both PNG and JSON - try it!</li>
-        <li><strong>❓Help & FAQ:</strong> This button brings you to the help and FAQ page you are currently reading.</li>
-        <li><strong>🔒 Privacy & Terms:</strong> Opens the Privacy Policy and Terms of Use for the app.</li>
+        <li><strong>Create Character:</strong> Click this to open the Character Editor and start building a new AI character from scratch.</li>
+        <li><strong>Browse:</strong> Opens the Character Card Browser. There you can search free character cards from chub.ai, Character Tavern and JanitorAI and import them straight into your collection.</li>
+        <li><strong>Personas:</strong> This opens a panel where you can create and manage your different user profiles, or "Personas". A Persona defines who <em>you</em> are in a chat.</li>
+        <li><strong>Settings:</strong> Here you have to enter your personal (global) API key at the top of the section. It is recommended to use an OpenRouter API as your provider, but you can also enter API keys from other providers for specific models and manage the list of available AI models here. As long as you enter the correct provider URL and provider-specific model-ID, any provider will work.</li>        
+        <li><strong>Import / Export:</strong> These buttons allow you to save your entire collection of characters and personas into a single <code>.json</code> file for backup. All AI models and global model prompts are included in the backup. You can use the Import button to load all your data back into the app on any computer. ALSO: You can import any Character Cards from other online platforms, both PNG and JSON - try it!</li>
+        <li><strong>Bright or dark design:</strong> The button with the sun (or the moon) switches the whole app between the dark design, which is the default, and a bright one. The chat colours are kept separately for each. You find the same switch in a chat at the top of its settings.</li>
     </ul>
+    <p>At the bottom of the screen, <strong>Help & FAQ</strong> brings you to the page you are currently reading, and <strong>Privacy & Terms</strong> opens the Privacy Policy and Terms of Use for the app.</p>
 
     <h3>⭐ The Favorites Bar</h3>
     <p>This bar gives you quick access to your most-used and favourite characters. To add a character to this bar, simply hover over their card in the main list below and click the star icon (★) in the top-right corner.</p>
     
-    <h3>🔎 The Search Bars</h3>
-    <p>To help you find specific characters quickly, the app features two separate search bars:</p>
-    <ul>
-        <li><strong>Search Name:</strong> Filters the character list in real-time as you type a character's name.</li>
-        <li><strong>Search Tag:</strong> Filters the list based on the tags you've assigned to your characters in the editor.</li>
-    </ul>
+    <h3>🔎 The Search Field</h3>
+    <p>The search field in the header filters the character list in real-time as you type. It looks for your text both in the names of your characters and in the tags you've assigned to them in the editor.</p>
 
     <h3>The Character List & Character Cards</h3>
     <p>This is the main area where all of your non-archived characters are displayed as individual cards, automatically sorted in alphabetical order. Clicking a card takes you to that character's chat dashboard. When you hover over a card, two buttons appear:</p>
@@ -383,14 +308,15 @@ No one else, including the developer, can access your characters or conversation
     <p>This section shows all the separate chat sessions you have saved with this character. Each character can have dozens of independent conversations.</p>
     <ul>
         <li><strong>+ Start new Chat:</strong> Click this to begin a brand-new conversation. A window pops up with two tabs: <strong>📜 Scenarios</strong> lists the scenarios of this character, and <strong>🎲 Games</strong> lists ready-made games to play with the character (see <em>Games</em> below). You can also simply start an empty chat.</li>
-        <li><strong>Chat Entries:</strong> Each chat you've had is listed here. Next to each entry, you have two options:
+        <li><strong>Chat Entries:</strong> Each chat you've had is listed here. The <strong>⋯</strong> button at the end of an entry opens its menu:
             <ul>
+                <li><strong>Move:</strong> Puts the chat into one of your chat groups, or takes it out again.</li>
                 <li><strong>Copy:</strong> Copies the whole chat to your clipboard. See <em>Copying and Pasting a Whole Chat</em> below.</li>
                 <li><strong>Rename:</strong> Allows you to change the name of that specific chat session to keep things organized.</li>
                 <li><strong>Delete:</strong> Deletes only that single chat session.</li>
             </ul>
         </li>
-        <li><strong>Copying and Pasting a Whole Chat:</strong> <strong>Copy</strong> next to a chat (or <strong>📋 Copy Chat</strong> in a chat's ⋯ menu) puts the entire chat on your clipboard as readable text — a short header, then one <code>Name: message</code> block per message — which you can paste into a messenger, an e-mail or a document. To bring a chat back into the app:
+        <li><strong>Copying and Pasting a Whole Chat:</strong> <strong>Copy</strong> in the ⋯ menu of an entry (or <strong>📋 Copy Chat</strong> in the ⋯ menu inside a chat) puts the entire chat on your clipboard as readable text — a short header, then one <code>Name: message</code> block per message — which you can paste into a messenger, an e-mail or a document. To bring a chat back into the app:
             <ul>
                 <li><strong>📋 Paste Chat</strong> (below + Start new Chat), or <code>Ctrl+V</code> anywhere on the chat list, adds it as a new chat with "(pasted)" in its name and opens it. Inside a chat group, it lands in that group.</li>
                 <li>Pasting it into the message box of an <strong>empty chat</strong> (one you have not written in yet) asks whether to load it as this chat's history or to paste it as plain text.</li>
@@ -400,7 +326,7 @@ No one else, including the developer, can access your characters or conversation
 
     <h2>4. The Character Editor</h2>
     <p>
-        This is where you bring your characters to life. You can access the editor by clicking the <code>🤖 + Create Character</code> button on the main screen or the <code>Edit Character</code> button on a character's chat dashboard. Any changes you make in this character editor will take effect immediately for the character, without having to refresh the site (even during chats).
+        This is where you bring your characters to life. You can access the editor by clicking the <code>Create Character</code> button on the main screen or the <code>Edit Character</code> button on a character's chat dashboard. Any changes you make in this character editor will take effect immediately for the character, without having to refresh the site (even during chats).
     </p>
 
     <h3>The Editor Header</h3>
@@ -462,7 +388,7 @@ No one else, including the developer, can access your characters or conversation
 
 <h4>Where can I find this setting?</h4>
 <p>
-    You can find this setting in the <b>"App Settings"</b> window (the gear icon ⚙️ in the main menu). For each of your listed AI models, there is a collapsible section called <b>"Global Prompts"</b>. Simply click on it to open the three text fields for <code>AI Instructions</code>, <code>Character Reminder</code>, and <code>Narrator Reminder</code> and enter your global instructions. Don't forget to click <b>"Save Settings"</b> at the end.
+    You can find this setting in the <b>"App Settings"</b> window (the <b>Settings</b> button in the main menu). Click one of your listed AI models to open it. Inside is a collapsible section called <b>"Global Prompts"</b>. Simply click on it to open the three text fields for <code>AI Instructions</code>, <code>Character Reminder</code>, and <code>Narrator Reminder</code> and enter your global instructions. Don't forget to click <b>"Save Settings"</b> at the end.
 </p>
 
 <h4>How do they work with character prompts?</h4>
@@ -476,7 +402,7 @@ No one else, including the developer, can access your characters or conversation
 
     <h3>Model Parameters: Context Length & Top-P</h3>
 <p>
-    Each model entry in the <b>"App Settings"</b> window also has two optional numeric fields for advanced parameters. These are found directly in the model's input row (outside the "Global Prompts" collapsible section).
+    Each model entry in the <b>"App Settings"</b> window also has two optional numeric fields for advanced parameters. Click a model in the list to open it; the two fields stand there next to its other details (outside the "Global Prompts" collapsible section).
 </p>
 <ul>
     <li>
@@ -534,11 +460,11 @@ No one else, including the developer, can access your characters or conversation
     </ul>
 
     <h3>🎲 Games</h3>
-    <p>The <strong>🎲 Games</strong> tab in Scenario Selection holds ready-made game scenarios that work with every character: 20 Questions (both ways), Hangman, Higher or Lower, Rock Paper Scissors, Truth or Dare, Would You Rather, Two Truths and a Lie, Never Have I Ever, a Trivia Quiz, a Riddle Challenge, Emoji Charades, Word Chain and Story Builder.</p>
+    <p>The <strong>🎲 Games</strong> tab in Scenario Selection holds ready-made game scenarios that work with every character: Dice Quest, Whodunit, Forbidden Words, 20 Questions (both ways), Truth or Dare, Would You Rather, Two Truths and a Lie, Never Have I Ever, a Trivia Quiz, a Riddle Challenge, Emoji Charades, Rock Paper Scissors and Story Builder.</p>
     <ul>
         <li>Pick a game and the character opens it straight away in their own voice - explaining the rules and making the first move. You play by simply chatting; the character keeps track of turns and score.</li>
         <li>The rules are placed in the chat's <strong>🧠 Chat Memories</strong>, so the AI keeps following them for the whole game. You can change them there, for example to play best of seven or to change the quiz topic.</li>
-        <li>Where a game needs a secret or fair luck - the word in Hangman, the thing in 20 Questions, the number in Higher or Lower, the character's throws in Rock Paper Scissors - the app decides it in advance and writes it into the Chat Memories. That way the AI cannot quietly change it mid-game. Opening the Chat Memories shows the answer, so don't peek!</li>
+        <li>Where a game needs a secret or fair luck - the culprit in Whodunit, the words in Forbidden Words, the thing in 20 Questions, the character's throws in Rock Paper Scissors - the app decides it in advance and tells only the AI. That way the AI cannot quietly change it mid-game, and opening the Chat Memories does not spoil it. If your model shows its thoughts, the thoughts box stays closed in such a game: the answer may be in there, so don't peek!</li>
         <li>Want to stop? Just say so, and the character wraps up the game and goes back to normal roleplay. Other characters you add to the chat can join the game too.</li>
     </ul>
 
@@ -546,17 +472,17 @@ No one else, including the developer, can access your characters or conversation
     <p>This is where the magic happens. The chat screen is designed to be immersive and give you a high degree of control over the conversation and its appearance.</p>
 
     <h3>The Chat Header</h3>
-    <p>The bar at the top of the chat screen provides context and quick access to important features.</p>
+    <p>The bar at the top of the chat screen provides context and quick access to important features. On phones, Chat Memories, Persona, Group Chat, Music and Ambient Effects are in the <strong>⋯</strong> menu.</p>
     <ul>
         <li><strong>Back Arrow (←):</strong> Takes you back to the character's chat dashboard.</li>
         <li><strong>Character & Name:</strong> Shows the character and the name of the current chat session.</li>
         <li><strong>Participant Icons:</strong> In a group chat, small, overlapping icons of all participating characters will appear next to the icon of the base chat character. To change who takes part, use the <code>👥</code> button.</li>
-        <li><strong>Token Info (ℹ️):</strong> Hovering over this icon displays a tooltip with an estimate of the total tokens currently being used in the chat's context. This includes the character definitions, persona data, and the recent chat history. With OpenRouter models it also shows what this chat has cost so far, and what everything since you opened the app has cost (the "session").</li>
+        <li><strong>Token Info (ℹ️):</strong> Hovering over this icon displays a tooltip with an estimate of the tokens your next message will send: the character definitions, persona data, memories, instructions and the chat history. Below it you see how many tokens the last reply really used. That number comes from the provider, and the app uses it to make the estimate more exact. With OpenRouter models it also shows what this chat has cost so far, including suggestions, summaries, pictures and stopped replies, and what everything since you opened the app has cost (the "session").</li>
         <li><strong>Chat Memories (🧠):</strong> Opens a text field where you can write persistent, high-priority notes for this specific chat session. These notes are sent along with every AI request, making them ideal for key facts, ongoing story constraints, events still to come, or reminders the AI tends to forget over long conversations. A chat started from a scenario begins with that scenario's <strong>Chat Memories</strong> already in the box - its own copy, so rewriting it here changes nothing anywhere else. Inside this panel, there is also a <strong>✨ Auto-summarize Chat</strong> button: click it to have an AI model read the current conversation and generate a concise summary, which is then automatically appended to your memory notes. A dialog lets you choose which of your saved models performs the summarization, pre-selected to the model currently in use for the chat.</li>
         <li><strong>Group Chat (👥):</strong> Opens a selection modal listing your characters with a tick box each. Tick the ones that should take part in the current conversation, untick the ones that should leave, and press <code>Confirm</code> - adding a second character turns the chat into a group chat.</li>
         <li><strong>Select Persona (🎭):</strong> This button allows you to select one of your saved personas to represent you in the chat. You can unselect your persona anytime by simply clicking the button again.</li>
         <li><strong>Settings (⚙️):</strong> Toggles the visibility of the settings panel, where you can customize the chat's appearance and AI behavior.</li>
-        <li><strong>Mood (😊):</strong> Click this button to set a mood for the character in the current chat session. A picker opens with preset options — <em>Happy, Sad, Angry, Excited, Nervous, Flirty, Tired, Curious, Scared, Bored</em> — plus a "None / Clear" option to remove the mood. The chosen mood is injected into the AI's system context with every message, subtly shaping how the character speaks and reacts throughout the conversation. The button icon updates to the emoji of the currently active mood so you can see it at a glance.</li>
+        <li><strong>Mood (😊):</strong> Click this button to set a mood for the character in the current chat session. A picker opens with preset options — <em>Happy, Sad, Angry, Excited, Nervous, Flirty, Tired, Curious, Scared, Bored</em> — plus <em>No Mood</em> to remove it. The AI is told the mood with every message, and the character shows it in how they talk, move and react. In a World chat it is the mood of the scene. The button icon updates to the emoji of the currently active mood so you can see it at a glance.</li>
         <li><strong>Ambient Effects (✨):</strong> Opens the particle effects picker, where you can apply animated visual effects to the chat background. Available effects include: <em>Snow, Rain, Sparks, Fireflies, Sakura, Fog, Steam, Aurora, Leaves,</em> and <em>Darkness</em>. Three sliders tune it to your taste: <em>Volume</em> sets how many particles appear, <em>Opacity</em> how strongly they show, and <em>Speed</em> how fast they move (50 is each effect's normal look). The selected effect is saved directly on the character card and activates automatically every time you open a chat with that character. Choose "None" to turn effects off.
             <br><strong>🪄 Automatic Atmosphere</strong> (in the same window, off by default): when switched on, the AI looks at the scene after each reply and picks a fitting effect and mood by itself — rain in a storm, fireflies on a summer night, darkness when things get tense. It uses one small extra request per reply with your <strong>Suggestions Model</strong>. Picking an effect by hand still works and applies at once; the next reply may change it again.</li>
         <li><strong>Background Music (🎵):</strong> Opens the music player for this chat. It shows the track that is playing with a timeline you can click or drag to jump anywhere in it, buttons for the previous and next track, play/pause and stop, a volume slider (click the speaker to mute), <strong>🔀 Shuffle</strong>, and <strong>🔁 Repeat</strong>, which switches between repeating the whole playlist, repeating the current track (🔂), and playing the playlist once. The button glows while music is playing.
@@ -568,7 +494,7 @@ No one else, including the developer, can access your characters or conversation
                 <li><strong>📊 Chat Stats:</strong> Messages and words (yours and the AI's), when the chat started, bookmarks, generated images, the cost so far, and your milestones.</li>
                 <li><strong>📋 Copy Chat:</strong> Copies the whole chat to your clipboard. See <em>Copying and Pasting a Whole Chat</em> in the Chat List section.</li>
                 <li><strong>▶️ Let Them Talk:</strong> Only appears in chats with at least two characters. See <em>Letting the Characters Talk</em> in the Group Chats section.</li>
-                <li><strong>🎲 Roll Dice:</strong> Rolls a 20-sided dice right away. See <em>Rolling Dice</em> below.</li>
+                <li><strong>🎲 Roll Dice (phones only):</strong> Rolls a 20-sided dice right away. On larger screens the dice sits in the message box instead. See <em>Rolling Dice</em> below.</li>
                 <li><strong>🔃 Quick-Swap Character:</strong> Opens a searchable list of all your other characters and worlds. Clicking one instantly moves the entire current chat session — including its full message history — to that character or world, then opens the chat there immediately. This is useful when you want to re-assign an ongoing story to a different character without going back to the main screen and recreating the chat manually. It also works across card types: move a character chat into a World (the character stays in the scene as one of its cast, joined by the World's own characters), or move a World chat to a single character (the World's lines stay as narration).</li>
                 <li><strong>⌨️ Keyboard Shortcuts:</strong> Lists every shortcut (computer only).</li>
             </ul>
@@ -578,9 +504,11 @@ No one else, including the developer, can access your characters or conversation
     <h3>The Settings Panel</h3>
     <p>This panel gives you deep control over the look and feel of the chat and the AI's responses. All settings are saved locally and automatically applied to all chats.</p>
     <ul>
-        <li><strong>Font Size:</strong> Adjusts the size of the text within the chat bubbles.</li>
+        <li><strong>Bright Design:</strong> Switches the whole app between the dark and the bright design.</li>
+        <li><strong>Chat Width:</strong> Moves messages and avatars towards the middle or out to the edges, up to the whole window. Not available on phones, where the chat always uses the full width.</li>
         <li><strong>Message Spacing:</strong> Controls the vertical gap between messages.</li>
-        <li><strong>Colour Pickers:</strong> You can set custom colors for the Main Text, spoken Dialog (text in quotes), and the chat bubbles for both the User and the AI.</li>
+        <li><strong>Font Size:</strong> Adjusts the size of the text within the chat bubbles.</li>
+        <li><strong>Colour Pickers:</strong> You can set custom colors for the Main Text, spoken Dialog (text in quotes), and the chat bubbles for both the User and the AI. The bright and the dark design each remember their own colours.</li>
         <li><strong>Opacity Sliders:</strong> Controls the transparency of the User and AI chat bubbles independently.</li>
         <li><strong>Blur Filter:</strong> Applies a "frosted glass" blur effect to the chat bubbles, making them more or less translucent.</li>
         <li><strong>Character Avatar Size:</strong> Changes the size of the Character's avatar displayed next to their messages.</li>
@@ -605,7 +533,7 @@ No one else, including the developer, can access your characters or conversation
         <li><strong>Image Model:</strong> Only shown when Image Source is set to OpenRouter. Pick a model from the list, which shows its rough price per picture, or choose <em>Other model…</em> to type any OpenRouter image model ID. Be aware that the paid image models apply strict content filters and will refuse sensitive or adult prompts; when that happens the app tells you it was the filter, and quotes the provider's own reason instead of showing a raw error. The free source applies different content rules.</li>
         <li><strong>Reasoning Effort:</strong> Controls how much supported OpenRouter models reason before replying. Use <em>Minimal</em> or <em>Low</em> for faster roleplay responses. <em>Off</em> disables reasoning only on models that support it, while <em>Auto</em> keeps the model/provider default. OpenRouter may map a selected level to the nearest level supported by the chosen model. Reasoning traces returned by a model are shown automatically in a collapsible thoughts box. For local models (llama.cpp, Ollama) there are no levels, only on or off: <em>Off</em> and <em>Minimal</em> switch thinking off, every other level switches it on, and <em>Auto</em> leaves it to the local server.</li>
         <li><strong>Reply Length:</strong> Sets an approximate target for each chat reply: <em>Short</em> 40-80 words, <em>Medium</em> 90-160, <em>Long</em> 170-280, and <em>Very Long</em> 300-500. With OpenRouter, the app also sends the closest supported native verbosity level; all providers receive the explicit target in the system prompt. The exact result can still vary by model, and <em>Default</em> leaves length entirely to the model and your character prompts.</li>
-        <li><strong>Reply Suggestions:</strong> A toggle that enables or disables AI-generated reply suggestions. When active, two short dialogue options appear above the input field after each AI response, giving you quick ideas for what your character could say next. While the suggestions are being generated, animated loading indicators appear in the suggestion fields — and if something goes wrong (e.g. the AI provider is unreachable), a short error message is shown there instead. If neither suggestion appeals to you, click the <strong>⟳</strong> button next to the "Reply Suggestions" label to generate a fresh pair — the discarded ones are named in the request, so the new pair takes different directions. The same button also retries a round that failed. Suggestions are also refreshed after you delete messages or switch a message to another variant, whenever the chat then ends on an AI message.</li>
+        <li><strong>Reply Suggestions:</strong> A toggle that enables or disables AI-generated reply suggestions. When active, two short dialogue options appear above the input field after each AI response, giving you quick ideas for what your character could say next. While the suggestions are being generated, animated loading indicators appear in the suggestion fields — and if something goes wrong (e.g. the AI provider is unreachable), a short error message is shown there instead. If neither suggestion appeals to you, click the <strong>⟳</strong> button next to the "Reply Suggestions" label to generate a fresh pair — the discarded ones are named in the request, so the new pair takes different directions. The same button also retries a round that failed. A click anywhere else puts the suggestions away, and a click into the message box brings them back. They are saved with the chat until you send a message. Suggestions are also refreshed after you delete messages or switch a message to another variant, whenever the chat then ends on an AI message.</li>
         <li><strong>Suggestions Model:</strong> A dropdown that appears below the Reply Suggestions toggle. It lets you choose a dedicated AI model just for generating reply suggestions — independently from the model you use for chatting. <strong>Tip:</strong> Set a free or low-cost model here so that suggestions don't consume API quota from your main (paid) chat model. Leave it on "(same as chat model)" if you don't need to separate them.</li>
         <li><strong>Text-to-Speech (TTS):</strong> A toggle that enables your browser's built-in text-to-speech for AI responses. When active, each new AI message is automatically read aloud once it finishes generating. A <strong>Voice</strong> dropdown appears directly below the toggle, listing the English and Japanese voices installed on your operating system, plus those for the language spoken where you are — choose whichever sounds best to you. TTS runs entirely through the Web Speech API built into your browser; no external service or API key is required. Note: voice availability varies by browser and operating system.</li>
         <li><strong>Read Links in Messages:</strong> On by default. Put one or more links (up to four) anywhere in your message and the app opens the pages before the AI replies, so the character can talk about what they say. Write what you want to know next to the link, for example <em>"How long does the dough have to rest? https://…"</em> - on a long page, the passages that match your question are picked out. A 🌐 line under your message shows which pages were read. It works with every model, including local ones, and follow-up questions work too: a page stays in the AI's view for the next few messages. Only the text is read, not pictures or videos, and pages that need a login, block automated readers or load their text with JavaScript may not work; the AI is then told that the page could not be opened. The first link after a while can take up to a minute, because the server that opens the pages has to wake up.</li>
@@ -616,7 +544,7 @@ No one else, including the developer, can access your characters or conversation
     <h3>The Chat Window & Message Interaction</h3>
     <p>This is the main area where your conversation is displayed.</p>
     <ul>
-        <li><strong>Editing Messages:</strong> You can edit any message in the chat history by simply <strong>double-clicking</strong> on it. This will open an editor window. You can edit your message as you wish. When you're done, simply click the save button with the checkmark. Optionally, you can simply press <code>ENTER</code> or double-click outside the editor window. All your changes are saved automatically.</li>
+        <li><strong>Editing Messages:</strong> You can edit any message in the chat history by simply <strong>double-clicking</strong> on it. This will open an editor window. You can edit your message as you wish. When you're done, simply click <strong>Save</strong>. Optionally, you can simply press <code>ENTER</code> or double-click outside the editor window. All your changes are saved automatically.</li>
         <li><strong>Deleting Messages:</strong> When you hover over a message, a small trashcan icon (🗑️) appears. Clicking it will delete that message <strong>and all messages that came after it</strong>. This is useful for pruning the chat history to go back to an earlier point in the conversation and to try a new plot line from that point onward. After a deletion, an <strong>↩ Undo Delete</strong> button appears directly in the chat window — right where the deleted content was — so you can instantly restore all deleted messages with one click. If Reply Suggestions are enabled and the chat now ends on an AI message, new suggestions are generated for it.</li>
         <li><strong>Generating Images (🎨):</strong> Hovering over an AI message reveals a palette icon (🎨) that turns the scene into a picture. The app first asks a text model to condense the message into a short visual prompt, then shows you that prompt in an editable box, so you can adjust it before anything is generated — handy when the detail you actually want is near the end of a long reply. If the text model sends back a refusal or a stray word such as "safe" instead of a prompt, press <strong>↻</strong> in the box for a new one. While the picture is being made, a placeholder appears inside the message with a spinner, the name of the image source, a running seconds counter and a <strong>Cancel</strong> button. Finished images are attached to the specific response variation they illustrate, so cycling through variations with <code>&lt;</code> and <code>&gt;</code> swaps the pictures along with the text. Hovering over an image shows a small <code>×</code> to remove it again, and the name of the model that made it in the corner. The button only appears when <strong>Image Generation</strong> is enabled in the Settings Panel.</li>
         <li><strong>Response Variations:</strong> For every AI response, you can generate multiple versions.
@@ -649,7 +577,7 @@ No one else, including the developer, can access your characters or conversation
         <li><strong>Stopping a Response:</strong> While the AI is generating a new message, a red stop button (🟥) will appear in the text input area. Clicking this immediately cancels the request, which is useful if the AI seems to be taking too long or you change your mind. On a computer, <code>Esc</code> does the same.</li>
         <li><strong>🎤 Voice Input:</strong> The microphone in the corner of the message box lets you speak instead of type. Click it, allow microphone access the first time, and talk — your words appear in the box as you speak, after anything you had already typed. Click it again to stop, then check the text and send it as usual. It uses your browser's own speech recognition in your browser's language, so it only appears in browsers that have one (such as Chrome, Edge and Safari; Firefox has none).</li>
         <li><strong>Unsent Messages Are Kept:</strong> Whatever you type but don't send stays in that chat's message box — even when you switch to another chat, close the tab or reload. Each chat keeps its own.</li>
-        <li><strong>🎲 Rolling Dice:</strong> Choose <strong>🎲 Roll Dice</strong> in the <strong>⋯</strong> menu, or type <code>/roll</code> and send it. A 20-sided dice is rolled and the result is sent to the chat, e.g. <em>🎲 Rolled 14 out of 20 — a good roll. What happens next goes well.</em> The higher the number, the better things go. The character then decides what happens: it may carry on with the moment at hand or bring in something new.</li>
+        <li><strong>🎲 Rolling Dice:</strong> Click the <strong>🎲</strong> in the message box (on phones: <strong>Roll Dice</strong> in the <strong>⋯</strong> menu). A 20-sided dice is rolled and the result is sent to the chat. If you type what you try first, e.g. <em>I climb over the wall</em>, the dice decides how that turns out; sending <code>/roll I climb over the wall</code> does the same. With an empty box it decides what happens next, e.g. <em>🎲 Rolled 14 out of 20 — a good roll. What happens next goes well for me.</em> The higher the number, the better things go. The character then decides what happens: it may carry on with the moment at hand or bring in something new.</li>
     </ul>
 
     <h3>🔍 Searching Your Chats</h3>
@@ -671,7 +599,7 @@ No one else, including the developer, can access your characters or conversation
         <li><strong>⌨️ Keyboard Shortcuts:</strong> Press <code>?</code> in a chat (or choose it in the ⋯ menu) for the full list:
             <ul>
                 <li><code>Enter</code> sends as Character, <code>Ctrl+Enter</code> sends as Narrator, <code>Shift+Enter</code> starts a new line.</li>
-                <li><code>Esc</code> stops the reply being written and closes the search bar.</li>
+                <li><code>Esc</code> stops the reply being written and closes the search bar or an open window. If you have changed something there, you are asked before it is lost.</li>
                 <li><code>/</code> opens the search, <code>←</code> <code>→</code> browse reply variants, <code>F</code> toggles fullscreen.</li>
             </ul>
         </li>
@@ -689,7 +617,7 @@ No one else, including the developer, can access your characters or conversation
     </ul>
 
     <h3>The Persona Management Window</h3>
-    <p>You can access this feature by clicking the <code>🎭 Manage Personas</code> button on the main screen. This will open a dedicated modal window where you can:</p>
+    <p>You can access this feature by clicking the <code>Personas</code> button on the main screen. This will open a dedicated modal window where you can:</p>
     <ul>
         <li>See a list of all your created Personas.</li>
         <li>Use the search bar to find a specific Persona.</li>
@@ -751,7 +679,7 @@ No one else, including the developer, can access your characters or conversation
     <h3>How to Export Your Data</h3>
     <p>Exporting creates a single <code>.json</code> file containing all your characters and personas.</p>
     <ol>
-        <li>Click the <code>⬇️ Export</code> button in the header of the main screen.</li>
+        <li>Click the <code>Export</code> button in the header of the main screen.</li>
         <li>Your browser will open a "Save File" dialog.</li>
         <li>The file will be named <code>casualcharacterchat_export_[date].json</code>. Choose a safe location on your computer and click "Save". That's it!</li>
     </ol>
@@ -759,7 +687,7 @@ No one else, including the developer, can access your characters or conversation
     <h3>How to Import Your Data</h3>
     <p>Importing allows you to load a previously exported backup file as well as any other .json file with characters in the same format.</p>
     <ol>
-        <li>Click the <code>⬆️ Import</code> button in the header.</li>
+        <li>Click the <code>Import</code> button in the header.</li>
         <li>Select the <code>.json</code> backup file from your computer - or upload any character card (png/V2 or .json) from any other character chat platform.</li>
     </ol>
     <p>A confirmation window will apear. Once you confirm, the app will load the data. A success message will appear, telling you exactly how many characters and personas were successfully imported. Your existing data will NOT get overwritten and is save! Only the new data will be added to your existing characters and Personas.</p>
@@ -819,7 +747,7 @@ Simply export your data after making major changes or creating new characters, a
 <ol>
     <li>Create a free account at <strong><a href="https://openrouter.ai/" target="_blank">OpenRouter.ai</a></strong>.</li>
     <li>Go to your account settings and create a new API Key. Copy this key.</li>
-    <li>In Casual Character Chat, click the <strong>"⚙️ Global App Settings"</strong> button in the header.</li>
+    <li>In Casual Character Chat, click the <strong>"Settings"</strong> button in the header.</li>
     <li>Paste your key into the <strong>"Default API Key (OpenRouter)"</strong> field and click "Save Settings".</li>
 </ol>
 <p>That's it! The app is now fully configured and ready to use.</p>

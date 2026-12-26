@@ -19,9 +19,13 @@
          flash than this one. -->
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
+    <script>
+    // The chosen design is known before the first paint, so nothing flashes.
+    try { if (localStorage.getItem('cccDesign') === 'light') document.documentElement.classList.add('light'); } catch (_) {}
+    </script>
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="ui">
 
 <div id="app-loader">
     <div id="app-loader-title">Casual Character Chat</div>
@@ -37,37 +41,36 @@
             <div id="stars3"></div>
         </div>
       
-    <div id="character-selection-screen" class="is-inactive"> 
-        
+    <div id="character-selection-screen" class="is-inactive">
+
+    <header class="ui-topbar">
         <h2 class="main-title">Casual Character Chat</h2>
-
-    <div class="main-header">
-        <div class="header-left-group">
-            <button id="new-character-btn" title="Create a new Character from scratch">🤖 + Create Character </button>
-            <button id="get-cards-btn" title="Browse free character cards from chub.ai, Character Tavern and JanitorAI - search them without leaving, then import straight into your collection">💫 Browse Characters</button>
-            <button id="manage-personas-btn" title="Create and edit your Personas for chat">🎭 Manage Personas</button>
+        <div class="ui-search">🔎<input type="search" id="search-input" placeholder="Search by name or tag..."></div>
+        <div class="ui-actions">
+            <button id="new-character-btn" title="Create a new Character from scratch" aria-label="Create Character">🤖<span class="ui-label">Create<span class="ui-long"> Character</span></span></button>
+            <button id="get-cards-btn" title="Browse free character cards from chub.ai, Character Tavern and JanitorAI - search them without leaving, then import straight into your collection" aria-label="Browse">💫<span class="ui-label">Browse</span></button>
+            <button id="manage-personas-btn" title="Create and edit your Personas for chat" aria-label="Personas">🎭<span class="ui-label">Personas</span></button>
+            <button id="import-btn" title="Import your own data or external Character Cards (V2/PNG/json)" aria-label="Import">⬆️<span class="ui-label">Import</span></button>
+            <button id="export-btn" title="Export all your Characters, Personas, and Models" aria-label="Export">⬇️<span class="ui-label">Export</span></button>
+            <button id="app-settings-btn" title="Global AI model settings" aria-label="Settings">⚙️<span class="ui-label">Settings</span></button>
+            <button type="button" id="ui-design-btn"></button>
         </div>
+    </header>
 
-        <h3>⭐ Favorites</h3>
-
-        <div class="header-right-group">
-            <button id="import-btn" title="Import your own data or external Character Cards (V2/PNG/json)">⬆️ Import Data</button>
-            <button id="export-btn" title="Export all your Characters, Personas, and Models">⬇️ Export Data</button>
-            <button id="app-settings-btn" title="Global AI model settings">⚙️ Global App Settings</button>
+    <section class="ui-favs">
+        <h3>Favorites</h3>
+        <div id="favorites-bar-container">
+            <div id="favorites-bar">
+                </div>
         </div>
-    </div>
+    </section>
 
-    <div id="favorites-bar-container">
-        <div id="favorites-bar">
-            </div>
-    </div>
-    <div id="search-bar-container">
-    <input type="search" id="search-input" placeholder="🔎 Search Name...">
-    <input type="search" id="tag-search-input" placeholder="🔎 Search Tag...">
-</div>
-    <div id="random-chat-container">
-        <button id="manage-categories-btn" title="Sort your characters into categories: create, rename or delete categories and choose which characters belong to each">🗂️ Categories</button>
-        <button id="random-chat-btn" title="Start a new chat with a random character and a random mood">🎲 Random Chat</button>
+    <div class="ui-section-head">
+        <h3>Characters</h3>
+        <div id="random-chat-container">
+            <button id="manage-categories-btn" title="Sort your characters into categories: create, rename or delete categories and choose which characters belong to each">🗂️ Categories</button>
+            <button id="random-chat-btn" title="Start a new chat with a random character and a random mood">🎲 Random Chat</button>
+        </div>
     </div>
     <div id="character-list">
     </div>
@@ -158,18 +161,23 @@
     <div id="settings-container">
         <button id="chat-menu-btn" title="More chat tools" aria-label="More chat tools" aria-haspopup="true" aria-expanded="false" aria-controls="chat-menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>
         <div id="chat-menu" class="hidden" role="menu" aria-label="Chat tools">
+            <button type="button" class="chat-menu-item ui-phone-only" data-opens="chat-memories-btn" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">🧠</span><span class="chat-menu-label">Chat Memories</span></button>
+            <button type="button" class="chat-menu-item ui-phone-only" data-opens="select-persona-btn" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">🎭</span><span class="chat-menu-label">Persona</span></button>
+            <button type="button" class="chat-menu-item ui-phone-only" data-opens="add-participant-btn" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">👥</span><span class="chat-menu-label">Group Chat</span></button>
+            <button type="button" class="chat-menu-item ui-phone-only" data-opens="music-btn" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">🎵</span><span class="chat-menu-label">Music</span></button>
+            <button type="button" class="chat-menu-item ui-phone-only" data-opens="particle-btn" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">✨</span><span class="chat-menu-label">Ambient Effects</span></button>
             <button type="button" class="chat-menu-item" data-action="search" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">🔍</span><span class="chat-menu-label">Search Chats</span><kbd class="chat-menu-kbd">/</kbd></button>
             <button type="button" class="chat-menu-item" data-action="bookmarks" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">★</span><span class="chat-menu-label">Bookmarks</span><span class="chat-menu-count" id="chat-menu-bookmark-count"></span></button>
             <button type="button" class="chat-menu-item" data-action="stats" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">📊</span><span class="chat-menu-label">Chat Stats</span></button>
             <button type="button" class="chat-menu-item" data-action="copy-chat" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">📋</span><span class="chat-menu-label">Copy Chat</span></button>
             <button type="button" class="chat-menu-item hidden" data-action="autoplay" id="chat-menu-autoplay" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">▶️</span><span class="chat-menu-label">Let Them Talk</span></button>
-            <div class="chat-menu-row" role="none">
+            <div class="chat-menu-row dice-menu-row" role="none">
                 <button type="button" class="chat-menu-item" data-action="dice" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">🎲</span><span class="chat-menu-label">Roll Dice</span></button>
                 <button type="button" class="chat-menu-info-btn" id="dice-info-btn" aria-label="What does Roll Dice do?" title="What does this do?" aria-expanded="false" aria-controls="dice-info">?</button>
             </div>
             <div id="dice-info" class="chat-menu-info hidden" role="note">
-                <p>Rolls a 20-sided dice. The higher the number, the better whatever happens next goes. The character decides what that is.</p>
-                <p>You can also type <code>/roll</code> in the message box and set what happens next. The dice still decides how well or badly it goes.</p>
+                <p>Rolls a 20-sided dice and sends the result. The higher the number, the better it goes.</p>
+                <p>Type what you try into the message box first, and the dice decides how that turns out. With an empty box it decides what happens next.</p>
             </div>
             <button type="button" class="chat-menu-item" id="quick-swap-btn" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">🔃</span><span class="chat-menu-label">Quick-Swap Character</span></button>
             <button type="button" class="chat-menu-item chat-menu-desktop-only" data-action="shortcuts" role="menuitem"><span class="chat-menu-icon" aria-hidden="true">⌨️</span><span class="chat-menu-label">Keyboard Shortcuts</span><kbd class="chat-menu-kbd">?</kbd></button>
@@ -235,6 +243,18 @@
                 </button>
                 <div class="accordion-content">
                     <div class="accordion-inner">
+                        <div class="setting ui-design-row">
+                            <label for="ui-design-toggle">Bright Design</label>
+                            <input type="checkbox" id="ui-design-toggle" class="toggle-switch">
+                        </div>
+                        <div class="setting" id="chat-width-setting">
+                            <label for="chat-width-slider">Chat Width: <span id="chat-width-value">Standard</span></label>
+                            <input type="range" id="chat-width-slider" min="0" max="100" value="50" step="5" title="Moves messages and avatars towards the middle or out to the edges">
+                        </div>
+                        <div class="setting">
+                            <label for="spacing-slider">Message Spacing: <span id="spacing-value">10px</span></label>
+                            <input type="range" id="spacing-slider" min="5" max="100" value="10" step="1">
+                        </div>
                         <div class="setting">
                             <label for="avatar-size-slider">Character Avatar Size: <span id="avatar-size-value">50px</span></label>
                             <input type="range" id="avatar-size-slider" min="30" max="1000" value="200" step="5">
@@ -242,10 +262,6 @@
                         <div class="setting">
                             <label for="font-size-slider">Font Size: <span id="font-size-value">16px</span></label>
                             <input type="range" id="font-size-slider" min="14" max="36" value="16" step="1">
-                        </div>
-                        <div class="setting">
-                            <label for="spacing-slider">Message Spacing: <span id="spacing-value">10px</span></label>
-                            <input type="range" id="spacing-slider" min="5" max="100" value="10" step="1">
                         </div>
                         <div class="setting-grid">
                             <div class="setting">
@@ -459,6 +475,7 @@
         <button type="button" id="stop-stream-btn" class="hidden" title="Stop Generation"><span class="stop-square"></span></button>
         <button type="button" id="voice-input-btn" class="hidden" title="Voice input" aria-label="Start voice input" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><line x1="12" y1="18" x2="12" y2="21.5"></line></svg></button>
         <button type="button" id="chat-image-btn" title="Attach image" aria-label="Attach image"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><circle cx="8.5" cy="9.5" r="1.8"></circle><path d="M21 16l-5.5-5.5L5 20"></path></svg></button>
+        <button type="button" id="dice-btn" title="Roll dice: luck decides how what you typed turns out, or what happens next" aria-label="Roll dice">🎲</button>
         <input type="file" id="chat-image-input" accept="image/*" multiple hidden>
     </div>
     <button type="submit" id="dialog-btn"><span class="btn-icon" aria-hidden="true">💬</span><span class="btn-text">Character</span></button>
@@ -477,12 +494,8 @@
             <textarea id="chat-memories-textarea" rows="4" placeholder="Key facts, constraints, and what is still to come..."></textarea>
 
             <div class="editor-action-row">
-                <button type="button" id="cancel-memories-edit-btn" class="editor-action-btn cancel-btn" title="Discard Changes">
-                    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/></svg>
-                </button>
-                <button type="button" id="save-memories-edit-btn" class="editor-action-btn save-btn" title="Save and Close">
-                    <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/></svg>
-                </button>
+                <button type="button" id="cancel-memories-edit-btn" class="editor-action-btn cancel-btn" title="Discard Changes">Cancel</button>
+                <button type="button" id="save-memories-edit-btn" class="editor-action-btn save-btn" title="Save and Close">Save</button>
             </div>
             <div class="editor-info chat-memories-info">Optional: Press ENTER or double-click outside the editor to Save and Close</div>
         </div>
@@ -490,19 +503,18 @@
 
     <div id="character-editor-modal" class="hidden">
         <div class="modal-content" id="character-editor-modal-content">
-            
-                <span id="editor-token-counter"></span>
             <div class="editor-header">
-    <div class="editor-avatar-container effect-container">
-        <img id="editor-avatar-img" src="" alt="Editor Avatar">
-        <div id="editor-avatar-placeholder" class="hidden">👤</div>
-    </div>
     <h2>Character Editor</h2>
     <div class="editor-header-buttons">
         <button type="button" id="cancel-edit-btn-top">Cancel</button>
         <button type="button" id="save-edit-btn-top">Save Character</button>
     </div>
+    <span id="editor-token-counter"></span>
 </div>
+    <div class="editor-avatar-container effect-container">
+        <img id="editor-avatar-img" src="" alt="Editor Avatar">
+        <div id="editor-avatar-placeholder" class="hidden">👤</div>
+    </div>
             
             <form id="character-form">
                 <input type="file" id="image-uploader" class="visually-hidden" accept="image/*">
@@ -659,12 +671,8 @@
             <h2>Edit Message</h2>
             <textarea id="message-editor-textarea"></textarea>
             <div class="editor-action-row">
-                <button type="button" id="cancel-message-edit-btn" class="editor-action-btn cancel-btn" title="Discard Changes">
-                    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/></svg>
-                </button>
-                <button type="button" id="save-message-edit-btn" class="editor-action-btn save-btn" title="Save and Close">
-                    <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/></svg>
-                </button>
+                <button type="button" id="cancel-message-edit-btn" class="editor-action-btn cancel-btn" title="Discard Changes">Cancel</button>
+                <button type="button" id="save-message-edit-btn" class="editor-action-btn save-btn" title="Save and Close">Save</button>
             </div>
             <div class="editor-info">Optional: Press ENTER or double-click outside the editor to Save and Close</div>
         </div>
@@ -692,7 +700,7 @@
         <p>Tick the Characters that should be part of this Chat:</p>
         <div class="modal-search-container" style="display:flex;align-items:center;gap:10px;">
   <input type="search" id="participant-search-input" class="modal-search-input" placeholder="🔎 Search Character...">
-  <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:#dcddde;">
+  <label style="display:flex;align-items:center;gap:6px;font-size:16px;color:var(--text);">
     <input id="participant-select-all" type="checkbox">
     <span>Select all</span>
   </label>
@@ -771,11 +779,11 @@
             <input type="checkbox" id="auto-atmosphere-toggle" class="toggle-switch">
         </label>
         <div id="particle-settings-row" class="hidden" style="margin:10px 0 4px;">
-            <label style="font-size:0.82rem;color:rgba(255,255,255,0.75);display:flex;justify-content:space-between;margin-bottom:5px;"><span title="How many particles appear">Volume</span><span id="particle-volume-value">50</span></label>
+            <label style="font-size:0.82rem;color:var(--text-2);display:flex;justify-content:space-between;margin-bottom:5px;"><span title="How many particles appear">Volume</span><span id="particle-volume-value">50</span></label>
             <input type="range" id="particle-volume-slider" min="1" max="100" value="50" style="width:100%;accent-color:rgba(167,139,250,0.9);margin-bottom:10px;">
-            <label style="font-size:0.82rem;color:rgba(255,255,255,0.75);display:flex;justify-content:space-between;margin-bottom:5px;"><span title="How strongly the effect shows">Opacity</span><span id="particle-opacity-value">50</span></label>
+            <label style="font-size:0.82rem;color:var(--text-2);display:flex;justify-content:space-between;margin-bottom:5px;"><span title="How strongly the effect shows">Opacity</span><span id="particle-opacity-value">50</span></label>
             <input type="range" id="particle-opacity-slider" min="1" max="100" value="50" style="width:100%;accent-color:rgba(167,139,250,0.9);margin-bottom:10px;">
-            <label style="font-size:0.82rem;color:rgba(255,255,255,0.75);display:flex;justify-content:space-between;margin-bottom:5px;"><span title="How fast the particles move">Speed</span><span id="particle-speed-value">50</span></label>
+            <label style="font-size:0.82rem;color:var(--text-2);display:flex;justify-content:space-between;margin-bottom:5px;"><span title="How fast the particles move">Speed</span><span id="particle-speed-value">50</span></label>
             <input type="range" id="particle-speed-slider" min="1" max="100" value="50" style="width:100%;accent-color:rgba(167,139,250,0.9);">
         </div>
         <div class="form-buttons">
@@ -803,13 +811,13 @@
             <div class="shortcut-row"><span class="shortcut-keys"><kbd>Enter</kbd></span><span>Send as Character</span></div>
             <div class="shortcut-row"><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span><span>Send as Narrator</span></div>
             <div class="shortcut-row"><span class="shortcut-keys"><kbd>Shift</kbd>+<kbd>Enter</kbd></span><span>New line</span></div>
-            <div class="shortcut-row"><span class="shortcut-keys"><kbd>Esc</kbd></span><span>Stop the reply · close search</span></div>
+            <div class="shortcut-row"><span class="shortcut-keys"><kbd>Esc</kbd></span><span>Stop the reply · close search or a window</span></div>
             <div class="shortcut-row"><span class="shortcut-keys"><kbd>/</kbd></span><span>Search chats</span></div>
             <div class="shortcut-row"><span class="shortcut-keys"><kbd>←</kbd><kbd>→</kbd></span><span>Browse reply variants (→ on the last one regenerates)</span></div>
             <div class="shortcut-row"><span class="shortcut-keys"><kbd>F</kbd></span><span>Fullscreen</span></div>
             <div class="shortcut-row"><span class="shortcut-keys"><kbd>?</kbd></span><span>Show this list</span></div>
         </div>
-        <p class="shortcuts-hint">🎲 Type <code>/roll</code> to roll a 20-sided dice.</p>
+        <p class="shortcuts-hint">🎲 Type <code>/roll</code> and what you try to roll a 20-sided dice for it.</p>
         <div class="form-buttons">
             <button type="button" id="close-shortcuts-btn">Close</button>
         </div>
@@ -841,9 +849,9 @@
 
 <div id="persona-editor-modal" class="hidden">
     <div class="modal-content">
-        <span id="persona-editor-token-counter"></span>
         <div class="editor-header">
             <h2>Persona Editor</h2>
+            <span id="persona-editor-token-counter"></span>
         </div>
         <div class="editor-avatar-container" id="persona-editor-avatar-container">
         <img id="persona-editor-avatar-img" src="" alt="Persona Avatar">
@@ -855,7 +863,7 @@
             <div class="form-row">
     <div class="form-group">
         <label for="persona-name">Persona Name:</label>
-        <input type="text" id="persona-name" placeholder="Name oder Alias..." required>
+        <input type="text" id="persona-name" placeholder="Name or alias..." required>
     </div>
     <div class="form-group">
         <label for="persona-chat-name">In-Chat Name:</label>
