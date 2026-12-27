@@ -10844,7 +10844,7 @@ body.ui {
         .modal-search-container label { font-size: 14px !important; white-space: nowrap; }
         .modal-search-container input[type="search"] { width: 0; min-width: 0; }
         #character-list, #archived-character-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-        .modal-content button:not(.toggle-switch), .custom-alert-modal button { min-height: 42px; }
+        .modal-content button:not(.toggle-switch, .tag-bubble-remove), .custom-alert-modal button { min-height: 42px; }
         .modal-content input:not([type="checkbox"], [type="radio"], [type="range"], .tag-input), .modal-content select { min-height: 44px; }
 
         /* character page */
