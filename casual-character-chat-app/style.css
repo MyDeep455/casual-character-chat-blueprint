@@ -100,6 +100,9 @@ html.light {
 }
 /* ── End Loading Screen ── */
 
+/* Every letter on its own: the title font otherwise draws "fi" as one joined sign, without the dot of the i. !important, because every "font:" sets this back. */
+*, *::before, *::after { font-variant-ligatures: no-common-ligatures !important; }
+
 body {
     font-family: 'Inter', sans-serif;
     background-color: #020610;

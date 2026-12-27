@@ -126,6 +126,9 @@ html.light {
 }
 /* ── End Loading Screen ── */
 
+/* Every letter on its own: the title font otherwise draws "fi" as one joined sign, without the dot of the i. !important, because every "font:" sets this back. */
+*, *::before, *::after { font-variant-ligatures: no-common-ligatures !important; }
+
 body {
     font-family: 'Inter', sans-serif;
     background-color: #020610;
@@ -11153,6 +11156,7 @@ html.light #help-page-modal {
     font-family: 'Inter', sans-serif;
     line-height: 1.65;
 }
+#help-page-modal *, #help-page-modal *::before, #help-page-modal *::after { font-variant-ligatures: no-common-ligatures !important; }
 #help-page-modal h1, #help-page-modal h2, #help-page-modal h3 {
     font-family: 'Plus Jakarta Sans', sans-serif;
     color: var(--strong);
@@ -11301,6 +11305,7 @@ html.light #privacy-page-modal {
     font-family: 'Inter', sans-serif;
     line-height: 1.65;
 }
+#privacy-page-modal *, #privacy-page-modal *::before, #privacy-page-modal *::after { font-variant-ligatures: no-common-ligatures !important; }
 #privacy-page-modal h1, #privacy-page-modal h2, #privacy-page-modal h3 {
     font-family: 'Plus Jakarta Sans', sans-serif;
     color: var(--strong);

@@ -44,6 +44,9 @@
             font-family: 'Inter', sans-serif;
             line-height: 1.65;
         }
+        /* Every letter on its own: the title font otherwise draws "fi" as one joined sign, without the dot of the i. !important, because every "font:" sets this back. */
+        *, *::before, *::after { font-variant-ligatures: no-common-ligatures !important; }
+
         h1, h2, h3 {
             font-family: 'Plus Jakarta Sans', sans-serif;
             color: var(--strong);
